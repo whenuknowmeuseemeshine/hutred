@@ -298,7 +298,6 @@ Future<void> main(List<String> args) async {
   offline.addListener(() {
     if (offline.online && !account.signedIn) unawaited(account.recoverSession());
   });
-  // Новые треки с YouTube/SoundCloud сверяем со Spotify (с вопросом).
   // Трей: крестик прячет окно, при автозапуске окно вообще не показываем.
   // Свой yt-dlp (Windows) раз в сутки обновляется в фоне.
   unawaited(getApplicationSupportDirectory().then(YtDlp.selfUpdate));
@@ -366,7 +365,7 @@ Future<void> main(List<String> args) async {
   // Статус «Слушает Hutred» в Discord (на компьютере).
   DiscordPresence(player: player, settings: settings);
   final spotifyCheck = SpotifyCheck(
-    navigatorKey: hutredNavigatorKey,
+    covers: covers,
     store: store,
     settings: settings,
     spotify: spotify,

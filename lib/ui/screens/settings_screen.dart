@@ -370,8 +370,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Сверять новые треки со Spotify'),
             subtitle: Text(s.hasSpotifyKeys
-                ? 'При добавлении трека с YouTube или SoundCloud спрошу, подставить ли '
-                    'точное название, исполнителя и обложку из Spotify'
+                ? 'Автоматически подставлять название, исполнителя и обложку из Spotify'
                 : 'Нужны ключи Spotify'),
             value: s.spotifyCheck,
             onChanged: s.hasSpotifyKeys ? (v) => s.spotifyCheck = v : null,

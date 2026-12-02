@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/playlist.dart';
 import '../../models/remote.dart';
 import '../../models/track.dart';
 import '../../services/library_store.dart';
 import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../../services/soundcloud_source.dart';
-import '../../services/spotify_service.dart';
 import '../../services/transfer_service.dart';
 import '../../services/youtube_source.dart';
 import '../actions.dart';
@@ -20,6 +20,7 @@ import '../icons.dart';
 import '../widgets/style_bits.dart';
 import '../../services/wave_service.dart';
 import 'artist_screen.dart';
+import 'playlists_screen.dart';
 
 enum _Mode { tracks, playlists }
 
@@ -34,8 +35,7 @@ class _Results {
   bool collapsed = false;
 }
 
-/// Поиск по медиатеке, SoundCloud и YouTube. Источники можно включать и
-/// выключать, разделы — сворачивать.
+/// Поиск по медиатеке и онлайн-каталогам.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -52,23 +52,23 @@ class _SearchScreenState extends State<SearchScreen> {
   int _token = 0;
   final Map<String, _Results> _results = {};
 
-  /// Онлайн-источники: Spotify — только если есть ключи (свои или от админа).
-  List<String> _online(SettingsStore s) =>
-      [if (s.hasSpotifyKeys) 'spotify', 'soundcloud', 'audius', if (s.youtubeAuto) 'youtube'];
+  bool _libraryOnly = false;
+
+  List<String> get _onlineKeys => _libraryOnly
+      ? const []
+      : _mode == _Mode.tracks
+          ? const ['soundcloud', 'audius']
+          : const ['soundcloud'];
 
   static const _labels = {
     'library': 'Медиатека',
-    'spotify': 'Spotify',
     'soundcloud': 'SoundCloud',
     'audius': 'Audius',
-    'youtube': 'YouTube',
   };
   static final _icons = {
     'library': Ic.library_music_outlined,
-    'spotify': Ic.graphic_eq,
     'soundcloud': Ic.cloud_outlined,
     'audius': Ic.graphic_eq,
-    'youtube': Ic.smart_display_outlined,
   };
 
   @override
@@ -91,18 +91,26 @@ class _SearchScreenState extends State<SearchScreen> {
       _query = v;
       _results.clear();
     });
-    if (v.trim().length < 2 || _isUrl) return;
+    if (v.trim().length < 2 || _isUrl || _libraryOnly) return;
     _debounce = Timer(const Duration(milliseconds: 600), _searchOnline);
   }
 
   void _submit(String v) {
     if (_isUrl) {
-      AppActions.addUrl(context, v.trim());
+      _addLink(v.trim());
       return;
     }
     context.read<SettingsStore>().rememberQuery(v);
     _debounce?.cancel();
     _searchOnline();
+  }
+
+  void _addLink(String url) {
+    if (YoutubeSource.isYoutubeUrl(url)) {
+      AppActions.toast(context, 'Открой «Медиатека» → «Добавить» → «С YouTube»');
+      return;
+    }
+    AppActions.addUrl(context, url);
   }
 
   void _useQuery(String q) {
@@ -114,14 +122,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _searchOnline() async {
     final q = _query.trim();
-    if (q.length < 2 || _isUrl) return;
+    if (q.length < 2 || _isUrl || _libraryOnly) return;
     final token = ++_token;
     final mode = _mode;
-    final settings = context.read<SettingsStore>();
-    final enabled = settings.searchSources;
-    final spotify = context.read<SpotifyService>();
     final sc = context.read<SoundcloudSource>();
-    final yt = context.read<YoutubeSource>();
     final au = context.read<TransferService>().audius;
 
     Future<void> run(String key) async {
@@ -133,30 +137,17 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       try {
         if (mode == _Mode.tracks) {
-          final page = switch (key) {
-            'spotify' => await spotify.searchTracks(
-                id: settings.spotifyId, secret: settings.spotifySecret, query: q),
-            'soundcloud' => await sc.searchPaged(q),
-            'audius' => await au.searchPaged(q),
-            _ => await yt.searchPaged(q),
-          };
+          final page = key == 'soundcloud'
+              ? await sc.searchPaged(q)
+              : await au.searchPaged(q);
           if (!mounted || token != _token) return;
           setState(() {
             r.tracks = page.items;
             r.more = page.next;
             r.playlists = [];
           });
-        } else if (key == 'spotify' || key == 'audius') {
-          // Плейлисты Spotify добавляются ссылкой (вкладка «Перенос»).
-          setState(() {
-            r.playlists = [];
-            r.tracks = [];
-            r.more = null;
-          });
         } else {
-          final lists = key == 'soundcloud'
-              ? await sc.searchPlaylists(q)
-              : await yt.searchPlaylists(q);
+          final lists = await sc.searchPlaylists(q);
           if (!mounted || token != _token) return;
           setState(() {
             r.playlists = lists;
@@ -166,19 +157,14 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       } catch (e) {
         if (!mounted || token != _token) return;
-        // Для Spotify показываем настоящую причину (например, «просит подождать»).
-        final msg = '$e'.replaceFirst('Exception: ', '');
-        setState(() => r.error = msg.startsWith('Spotify')
-            ? msg
-            : 'Поиск не удался. Проверь подключение.');
+        setState(() => r.error = 'Поиск не удался. Проверь подключение.');
       } finally {
         if (mounted && token == _token) setState(() => r.loading = false);
       }
     }
 
     await Future.wait([
-      for (final key in _online(settings))
-        if (enabled.contains(key)) run(key),
+      for (final key in _onlineKeys) run(key),
     ]);
   }
 
@@ -209,9 +195,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final settings = context.watch<SettingsStore>();
     final store = context.watch<LibraryStore>();
     final player = context.read<PlayerService>();
-    final enabled = settings.searchSources;
     final q = _query.trim();
-    final local = q.isEmpty || _isUrl || !enabled.contains('library') || _mode != _Mode.tracks
+    final local = q.isEmpty || _isUrl || _mode != _Mode.tracks
         ? const <Track>[]
         : store.search(q);
 
@@ -265,7 +250,12 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
 
-    final onlineKeys = _online(settings).where(enabled.contains).toList();
+    final onlineKeys = _onlineKeys;
+    final playlistQuery = _normalize(q);
+    final localPlaylists = _mode == _Mode.playlists && playlistQuery.isNotEmpty && !_isUrl
+        ? store.playlists.where((p) =>
+            _normalize('${p.name} ${p.description}').contains(playlistQuery)).toList()
+        : const <Playlist>[];
     final groups = _mode == _Mode.tracks
         ? _groupTracks([
             for (final t in local) ('library', t),
@@ -305,21 +295,26 @@ class _SearchScreenState extends State<SearchScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final key in ['library', ..._online(settings)])
-                        StyleChip(
-                          label: _labels[key]!,
-                          selected: enabled.contains(key),
-                          onTap: () {
-                            settings.toggleSearchSource(key);
-                            if (settings.searchSources.contains(key)) _searchOnline();
-                          },
-                        ),
+                      StyleChip(
+                        label: 'Медиатека',
+                        selected: _libraryOnly,
+                        onTap: () {
+                          _debounce?.cancel();
+                          _token++;
+                          setState(() {
+                            _libraryOnly = !_libraryOnly;
+                            _results.clear();
+                          });
+                          if (!_libraryOnly) _searchOnline();
+                        },
+                      ),
                       const SizedBox(width: 10),
                       StyleChip(
                         label: 'Треки',
                         selected: _mode == _Mode.tracks,
                         onTap: () {
                           if (_mode == _Mode.tracks) return;
+                          _debounce?.cancel();
                           setState(() {
                             _mode = _Mode.tracks;
                             _results.clear();
@@ -332,6 +327,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         selected: _mode == _Mode.playlists,
                         onTap: () {
                           if (_mode == _Mode.playlists) return;
+                          _debounce?.cancel();
                           setState(() {
                             _mode = _Mode.playlists;
                             _results.clear();
@@ -354,10 +350,12 @@ class _SearchScreenState extends State<SearchScreen> {
                   padding: EdgeInsets.zero,
                   child: ListTile(
                     leading: Icon(Ic.link),
-                    title: const Text('Добавить по ссылке'),
+                    title: Text(YoutubeSource.isYoutubeUrl(q)
+                        ? 'Добавь ссылку YouTube из медиатеки'
+                        : 'Добавить по ссылке'),
                     subtitle: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: Icon(Ic.add),
-                    onTap: () => AppActions.addUrl(context, q),
+                    onTap: () => _addLink(q),
                   ),
                 ),
               ),
@@ -380,9 +378,33 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           if (_mode == _Mode.tracks && q.isNotEmpty && !_isUrl)
             ..._unifiedTracks(groups, q.length >= 2 ? onlineKeys : [], store, player)
-          else if (q.length >= 2 && !_isUrl)
-            for (final key in onlineKeys)
-              if (key == 'soundcloud' || key == 'youtube') ..._playlistSection(key),
+          else if (q.isNotEmpty && !_isUrl) ...[
+            if (localPlaylists.isNotEmpty)
+              SliverList.builder(
+                itemCount: localPlaylists.length,
+                itemBuilder: (_, i) {
+                  final playlist = localPlaylists[i];
+                  final tracks = store.tracksOf(playlist);
+                  return ListTile(
+                    leading: PlaylistCollage(tracks: tracks, cover: playlist.cover),
+                    title: Text(playlist.name),
+                    subtitle: Text(tracksWord(tracks.length)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => PlaylistDetailScreen(playlistId: playlist.id),
+                    )),
+                  );
+                },
+              ),
+            if (_libraryOnly && localPlaylists.isEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Плейлисты в медиатеке не найдены'),
+                ),
+              ),
+            if (q.length >= 2)
+              for (final key in onlineKeys) ..._playlistSection(key),
+          ],
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
       ),
@@ -584,7 +606,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ])),
       if (rows.isEmpty && busy)
         status(const Center(child: CircularProgressIndicator())),
-      if (rows.isEmpty && !busy && results.isNotEmpty)
+      if (rows.isEmpty && !busy && (_libraryOnly || results.isNotEmpty))
         status(const Text('Ничего не нашлось')),
       for (final (key, result) in results)
         if (result.error case final String error)
@@ -693,12 +715,8 @@ class _PlaylistTile extends StatelessWidget {
   const _PlaylistTile({required this.playlist});
   final RemotePlaylist playlist;
 
-  Future<List<Track>> _load(BuildContext context) async {
-    if (playlist.source == TrackSource.soundcloud) {
-      return context.read<SoundcloudSource>().fromUrl(playlist.url);
-    }
-    return context.read<YoutubeSource>().fromPlaylistUrl(playlist.url);
-  }
+  Future<List<Track>> _load(BuildContext context) =>
+      context.read<SoundcloudSource>().fromUrl(playlist.url);
 
   @override
   Widget build(BuildContext context) {
@@ -770,9 +788,8 @@ class _SearchHint extends StatelessWidget {
             Icon(Ic.manage_search, size: 56, color: HutredTheme.muted),
             SizedBox(height: 12),
             Text(
-              'Выбери выше, где искать: в медиатеке, на SoundCloud или YouTube.\n'
-              'Можно искать треки или целые плейлисты и альбомы.\n'
-              'Вставь ссылку — добавлю трек или плейлист.',
+              'Найди трек или плейлист. Включи «Медиатека», '
+              'чтобы искать только в своей коллекции.',
               textAlign: TextAlign.center,
               style: TextStyle(color: HutredTheme.muted, height: 1.4),
             ),

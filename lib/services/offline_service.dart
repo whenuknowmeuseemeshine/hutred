@@ -51,12 +51,16 @@ class OfflineService extends ChangeNotifier {
 
   /// Плейлисты, которые скачиваются целиком ('favorites' — «Избранное»).
   final Set<String> _pinned = {};
+  final Set<String> _youtubeImports = {};
+  Future<void> _saving = Future<void>.value();
+  bool _discardActive = false;
 
   final Set<String> _queue = {};
   final Set<String> _failed = {};
   String? _active;
   bool _online = true;
   Timer? _probe;
+  _LifeWatch? _lifeWatch;
 
   static String keyOf(Track t) => '${t.source.name}:${t.uri}';
 
@@ -123,6 +127,8 @@ class OfflineService extends ChangeNotifier {
             if (v is Map) _files['$k'] = Map<String, String>.from(v);
           });
           _pinned.addAll(List<String>.from(j['pinned'] as List? ?? const []));
+          _youtubeImports.addAll(
+              List<String>.from(j['youtubeImports'] as List? ?? const []));
         }
       }
     } catch (e) {
@@ -134,7 +140,7 @@ class OfflineService extends ChangeNotifier {
     // Сеть сменилась (Wi-Fi ↔ мобильная, пропала и вернулась) или
     // приложение вернулось из фона — проверяем сразу, не ждём 30 секунд.
     _changeSub ??= Connectivity().onConnectivityChanged.listen((_) => _netChanged());
-    WidgetsBinding.instance.addObserver(_LifeWatch(this));
+    WidgetsBinding.instance.addObserver(_lifeWatch = _LifeWatch(this));
     _onLibraryChanged();
   }
 
@@ -150,10 +156,22 @@ class OfflineService extends ChangeNotifier {
     });
   }
 
-  Future<void> _save() async {
-    try {
-      await _manifest?.writeAsString(jsonEncode({'files': _files, 'pinned': _pinned.toList()}));
-    } catch (_) {}
+  Future<void> _save() {
+    return _saving = _saving.then((_) async {
+      final manifest = _manifest;
+      if (manifest == null) return;
+      try {
+        final tmp = File('${manifest.path}.tmp');
+        await tmp.writeAsString(jsonEncode({
+          'files': _files,
+          'pinned': _pinned.toList(),
+          'youtubeImports': _youtubeImports.toList(),
+        }));
+        await tmp.rename(manifest.path);
+      } catch (e) {
+        debugPrint('[Загрузки] Не удалось сохранить список: $e');
+      }
+    });
   }
 
   /// Быстрая проверка связи (без лишних пакетов).
@@ -189,6 +207,8 @@ class OfflineService extends ChangeNotifier {
       notifyListeners();
       if (ok) {
         unawaited(DpiBypass.ensureAlive());
+        _failed.removeAll(_youtubeImports);
+        _onLibraryChanged();
         _pump();
       }
     }
@@ -215,14 +235,33 @@ class OfflineService extends ChangeNotifier {
     _pump();
   }
 
+  /// Импортированный с YouTube трек скачивается отдельно от плейлистов.
+  Future<void> keepYoutubeImports(Iterable<Track> tracks) async {
+    final missing = <Track>[];
+    for (final t in tracks) {
+      final key = keyOf(t);
+      _youtubeImports.add(key);
+      _failed.remove(key);
+      if (_active == key) _discardActive = false;
+      if (audioFor(t) == null) {
+        _files.remove(key);
+        missing.add(t);
+      }
+    }
+    await _save();
+    downloadAll(missing.where((t) => _youtubeImports.contains(keyOf(t))));
+  }
+
   Future<void> remove(Track t) async {
     final k = keyOf(t);
     _queue.remove(k);
+    _youtubeImports.remove(k);
+    if (_active == k) _discardActive = true;
     final f = _files.remove(k);
     for (final p in [f?['audio'], f?['cover']]) {
       if (p == null) continue;
       try {
-        await File(p).delete();
+        await File(fixPath(p)).delete();
       } catch (_) {}
     }
     await _save();
@@ -230,7 +269,7 @@ class OfflineService extends ChangeNotifier {
   }
 
   /// Скачать плейлист (null — «Избранное») целиком и докачивать новое.
-  void pin(String? playlistId, bool on) {
+  Future<void> pin(String? playlistId, bool on) async {
     final id = playlistId ?? 'favorites';
     if (on) {
       _pinned.add(id);
@@ -238,13 +277,16 @@ class OfflineService extends ChangeNotifier {
     } else {
       _pinned.remove(id);
       // Убираем загрузки, которые больше ни одному скачанному плейлисту не нужны.
-      final keep = {for (final p in _pinned) ..._tracksOf(p).map(keyOf)};
+      final keep = {
+        ..._youtubeImports,
+        for (final p in _pinned) ..._tracksOf(p).map(keyOf),
+      };
       for (final t in _tracksOf(id)) {
         if (!keep.contains(keyOf(t))) remove(t);
       }
     }
-    unawaited(_save());
     notifyListeners();
+    await _save();
   }
 
   List<Track> _tracksOf(String id) {
@@ -254,8 +296,12 @@ class OfflineService extends ChangeNotifier {
   }
 
   void _onLibraryChanged() {
-    if (_pinned.isEmpty) return;
-    final want = <Track>[for (final p in _pinned) ..._tracksOf(p)];
+    if (_pinned.isEmpty && _youtubeImports.isEmpty) return;
+    final want = <Track>[
+      for (final p in _pinned) ..._tracksOf(p),
+      for (final t in store.tracks)
+        if (_youtubeImports.contains(keyOf(t))) t,
+    ];
     final missing = want.where((t) =>
         !isDownloaded(t) && !isDownloading(t) && !_failed.contains(keyOf(t)));
     if (missing.isNotEmpty) downloadAll(missing);
@@ -264,6 +310,8 @@ class OfflineService extends ChangeNotifier {
   Future<void> removeAll() async {
     _queue.clear();
     _pinned.clear();
+    _youtubeImports.clear();
+    _discardActive = true;
     _files.clear();
     try {
       if (_dir != null && await _dir!.exists()) {
@@ -348,9 +396,11 @@ class OfflineService extends ChangeNotifier {
       return;
     }
     _active = k;
+    _discardActive = false;
     notifyListeners();
     try {
       final audio = await _fetchAudio(t);
+      if (_discardActive) return;
       if (audio == null) throw Exception('звук недоступен');
       final ext = audio.path.contains('.') ? audio.path.split('.').last : 'm4a';
       final safe = k.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
@@ -358,7 +408,7 @@ class OfflineService extends ChangeNotifier {
       final dest = '${_dir!.path}$sep$safe.$ext';
       if (audio.path != dest) await audio.copy(dest);
       final entry = <String, String>{'audio': dest};
-      final art = t.artworkUrl;
+      final art = (_findByKey(k) ?? t).artworkUrl;
       if (art != null && art.startsWith('http')) {
         try {
           final r = await _http.get(Uri.parse(art)).timeout(const Duration(seconds: 15));
@@ -370,11 +420,22 @@ class OfflineService extends ChangeNotifier {
           }
         } catch (_) {}
       }
+      if (_discardActive) {
+        for (final path in [entry['audio'], entry['cover']]) {
+          if (path == null) continue;
+          try {
+            await File(path).delete();
+          } on FileSystemException {
+            // Папка могла быть удалена при очистке загрузок.
+          }
+        }
+        return;
+      }
       _files[k] = entry;
       _extra.remove(k);
       await _save();
     } catch (e) {
-      _failed.add(k);
+      if (!_discardActive) _failed.add(k);
       debugPrint('[Загрузки] ${t.title}: $e');
     } finally {
       _active = null;
@@ -416,6 +477,11 @@ class OfflineService extends ChangeNotifier {
     _probe?.cancel();
     _settle?.cancel();
     _changeSub?.cancel();
+    _netSub?.cancel();
+    if (_lifeWatch case final watch?) WidgetsBinding.instance.removeObserver(watch);
+    store.removeListener(_onLibraryChanged);
+    if (identical(_instance, this)) _instance = null;
+    _http.close();
     super.dispose();
   }
 }

@@ -62,7 +62,7 @@ class CoverService {
   /// Название сначала чистится от мусора («audiovk com», «mp3», «(Official)»),
   /// потом пробуются варианты: целиком, первые слова, только исполнитель.
   /// Слова сравниваются нечётко: «сн» подходит к «сна».
-  Future<String?> fetchFor(Track t, {bool manual = false}) async {
+  Future<String?> fetchFor(Track t, {bool manual = false, bool useSpotify = true}) async {
     if (!_inFlight.add(t.id)) return null;
     try {
       final split = YoutubeSource.splitTitle(t.title, t.artist);
@@ -104,7 +104,7 @@ class CoverService {
       // Ключи Spotify общие на всех, и у них лимит запросов. Сам по себе
       // (при включении трека) спрашиваем Spotify один раз, а не по каждому варианту.
       // Когда Spotify просит подождать, поиск сам уходит в каталог Deezer.
-      final spotifyOk = settings.hasSpotifyKeys;
+      final spotifyOk = useSpotify && settings.hasSpotifyKeys;
       var vi = 0;
       for (final v in variants) {
         if (art != null) break;

@@ -6,6 +6,7 @@ import '../models/track.dart';
 import '../services/account_service.dart';
 import '../services/import_service.dart';
 import '../services/library_store.dart';
+import '../services/offline_service.dart';
 import '../services/player_service.dart';
 import '../services/soundcloud_source.dart';
 import '../services/transfer_service.dart';
@@ -50,7 +51,7 @@ class AppActions {
               leading: Icon(Ic.smart_display_outlined),
               title: const Text('С YouTube'),
               subtitle: const Text(
-                  'Ссылка на видео, плейлист или YouTube Music'),
+                  'Видео или плейлист по ссылке · доступно офлайн'),
               onTap: () {
                 Navigator.pop(sheet);
                 addUrlDialog(context, youtube: true);
@@ -117,7 +118,7 @@ class AppActions {
                 ]),
                 const SizedBox(height: 4),
                 option(d, Ic.smart_display_outlined, 'С YouTube',
-                    'Ссылка на видео, плейлист или YouTube Music',
+                    'Видео или плейлист по ссылке · доступно офлайн',
                     () => addUrlDialog(context, youtube: true)),
                 option(d, Ic.folder_open_rounded, 'Файлы или папка',
                     'Отдельные треки или целая папка с подпапками',
@@ -238,7 +239,7 @@ class AppActions {
                   : 'https://…',
               helperText: youtube
                   ? 'Видео, плейлист или трек с music.youtube.com. '
-                      'Плейлист добавится целиком.'
+                      'Треки скачаются для офлайн-прослушивания.'
                   : 'YouTube, прямая ссылка на аудио или поток радио',
               helperMaxLines: 2,
             ),
@@ -297,6 +298,8 @@ class AppActions {
       return;
     }
     final yt = context.read<YoutubeSource>();
+    final offline = context.read<OfflineService>();
+    final fromYoutube = YoutubeSource.isYoutubeUrl(url);
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
       toast(context, 'Это не похоже на ссылку');
@@ -312,7 +315,7 @@ class AppActions {
       List<Track> tracks;
       if (SoundcloudSource.isSoundcloudUrl(url)) {
         tracks = await context.read<SoundcloudSource>().fromUrl(url);
-      } else if (YoutubeSource.isYoutubeUrl(url)) {
+      } else if (fromYoutube) {
         tracks = YoutubeSource.isPlaylistUrl(url)
             ? await yt.fromPlaylistUrl(url)
             : [await yt.fromVideoUrl(url)];
@@ -321,6 +324,14 @@ class AppActions {
       }
       if (!context.mounted) return;
       final n = store.addTracks(tracks);
+      if (fromYoutube && tracks.isNotEmpty) {
+        await offline.keepYoutubeImports(tracks);
+        if (!context.mounted) return;
+        toast(context, tracks.every(offline.isDownloaded)
+            ? 'Треки доступны офлайн'
+            : 'Треки в медиатеке. Скачиваю для офлайна…');
+        return;
+      }
       toast(
           context,
           n == 0
