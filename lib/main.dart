@@ -28,6 +28,7 @@ import 'services/friends_service.dart';
 import 'services/genius_service.dart';
 import 'services/duration_probe.dart';
 import 'services/library_store.dart';
+import 'services/listening_stats.dart';
 import 'services/media_session.dart';
 import 'services/offline_service.dart';
 import 'services/lyrics_service.dart';
@@ -333,6 +334,9 @@ Future<void> main(List<String> args) async {
   MissingFiles(navigatorKey: hutredNavigatorKey, store: store, player: player);
   // Свои устройства: пульт и перенос музыки, как в Spotify.
   final devices = DeviceSync(account: account, player: player);
+  // Учёт прослушиваний для «Итогов года».
+  final stats = ListeningStats(player: player, account: account);
+  await stats.start();
   // «Что нового»: релизы исполнителей, на которых подписан.
   final releases = ReleasesService(wave: wave);
   player.youtubeAllowed = () => settings.youtubeAuto;
@@ -391,6 +395,7 @@ Future<void> main(List<String> args) async {
       ChangeNotifierProvider.value(value: wave),
       ChangeNotifierProvider.value(value: jam),
       ChangeNotifierProvider.value(value: devices),
+      ChangeNotifierProvider.value(value: stats),
       ChangeNotifierProvider.value(value: releases),
       Provider.value(value: covers),
       ChangeNotifierProvider.value(value: transfer),

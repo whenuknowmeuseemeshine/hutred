@@ -31,6 +31,7 @@ import '../widgets/style_picker.dart';
 import '../widgets/style_bits.dart';
 import '../widgets/user_avatar.dart';
 import 'account_screen.dart';
+import 'year_stats_screen.dart';
 import '../icons.dart';
 import '../../services/relay.dart';
 import '../../services/player_service.dart';
@@ -637,6 +638,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: StylePanel(padding: EdgeInsets.zero, child: YearStatsTile()),
+      ),
       const _Footer(),
     ];
   }
@@ -712,6 +717,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             for (final group in groups.where((group) => music.contains(group.$1)))
               groupTile(group),
+            const YearStatsTile(),
           ],
         ),
       ),
@@ -838,6 +844,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const StylePanel(padding: EdgeInsets.zero, child: _AccountTile()),
                   const SizedBox(height: 10),
                   for (var i = 0; i < groups.length; i++) groupTile(i),
+                  const SizedBox(height: 10),
+                  const StylePanel(padding: EdgeInsets.zero, child: YearStatsTile()),
                 ],
               ),
             ),
