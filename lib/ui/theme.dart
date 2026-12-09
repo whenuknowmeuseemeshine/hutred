@@ -82,6 +82,11 @@ class HutredStyle extends ThemeExtension<HutredStyle> {
 }
 
 /// Тёмная тема, цвета которой выбирает пользователь в настройках.
+/// Сколько висят все всплывающие сообщения (снекбары, плашки) — потом
+/// закрываются сами. Сообщениям с кнопкой обязательно ставить `persist: false`,
+/// иначе новый Flutter оставляет их на экране, пока их не закроют руками.
+const hutredToastDuration = Duration(seconds: 5);
+
 class HutredTheme {
   static const text = Color(0xFFF2EFE8);
   static const muted = Color(0xFF9097A6);

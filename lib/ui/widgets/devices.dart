@@ -9,6 +9,7 @@ import '../icons.dart';
 import '../theme.dart';
 import 'artwork.dart';
 import 'settings_kit.dart';
+import 'swipe_down_to_close.dart';
 
 IconData _kindIcon(String kind) => kind == 'phone' ? Icons.smartphone_rounded : Icons.computer_rounded;
 
@@ -338,8 +339,7 @@ class RemoteMini extends StatelessWidget {
             : RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => Navigator.of(context, rootNavigator: true)
-              .push(MaterialPageRoute(builder: (_) => const RemoteNowScreen())),
+          onTap: () => RemoteNowScreen.open(context),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
@@ -516,6 +516,11 @@ class _RemoteControls extends StatelessWidget {
 class RemoteNowScreen extends StatelessWidget {
   const RemoteNowScreen({super.key});
 
+  /// На телефоне — выезжает снизу и закрывается смахиванием вниз
+  /// (под ним виден предыдущий экран, как у шторок в iOS).
+  static Future<void> open(BuildContext context) =>
+      pushSwipeSheet<void>(context, (_) => const RemoteNowScreen());
+
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<DeviceSync>();
@@ -530,11 +535,15 @@ class RemoteNowScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Свернуть',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-        ),
+        // На телефоне закрываем смахиванием вниз, стрелка не нужна.
+        automaticallyImplyLeading: false,
+        leading: isTouchPlatform
+            ? null
+            : IconButton(
+                tooltip: 'Свернуть',
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+              ),
         centerTitle: true,
         title: Text(st.sharp ? 'ПУЛЬТ' : 'Пульт', style: k.capStyle),
       ),

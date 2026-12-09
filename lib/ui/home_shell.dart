@@ -81,7 +81,8 @@ class _HomeShellState extends State<HomeShell> {
     _requestSub = context.read<FriendsService>().newRequests.listen((f) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        duration: const Duration(seconds: 15),
+        duration: hutredToastDuration,
+        persist: false,
         content: Text('${f.name} хочет добавить тебя в друзья'),
         action: SnackBarAction(
           label: 'Принять',
@@ -93,7 +94,8 @@ class _HomeShellState extends State<HomeShell> {
     _inviteSub = context.read<JamService>().invites.listen((inv) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        duration: const Duration(seconds: 20),
+        duration: hutredToastDuration,
+        persist: false,
         content: Text('${inv.fromName} зовёт тебя в джем'),
         action: SnackBarAction(
           label: 'Войти',

@@ -219,7 +219,8 @@ Future<void> main(List<String> args) async {
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text('«${t.title}» убран из медиатеки'),
-        duration: const Duration(seconds: 5),
+        duration: hutredToastDuration,
+        persist: false,
         action: SnackBarAction(label: 'Вернуть', onPressed: undo),
       ));
   };
@@ -237,7 +238,8 @@ Future<void> main(List<String> args) async {
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(e),
-          duration: const Duration(seconds: 5),
+          duration: hutredToastDuration,
+          persist: false,
           action: player.canRetry ? SnackBarAction(
             label: 'Повторить',
             onPressed: () {
@@ -471,6 +473,13 @@ class HutredApp extends StatelessWidget {
               accent: settings.accent, ink: settings.background.ink, child: child!);
         }
         if (HutredTheme.desktop) child = _UiScale(scale: settings.uiScale, child: child!);
+        if (!HutredTheme.desktop) {
+          // Как в Spotify и iOS: начал листать — клавиатура убирается сама.
+          child = NotificationListener<ScrollStartNotification>(
+            onNotification: _hideKeyboardOnScroll,
+            child: child!,
+          );
+        }
         if (!HutredTheme.desktop || !Platform.isWindows) return child!;
         // Приложение занимает всё окно, полоса лежит поверх него, а
         // содержимому сообщаем «отступ сверху», как для строки состояния.
@@ -492,6 +501,19 @@ class HutredApp extends StatelessWidget {
   }
 }
 
+
+/// Пальцем начали листать список вверх-вниз — прячем клавиатуру.
+/// Не трогаем прокрутку внутри самого поля ввода (многострочный текст)
+/// и сдвиг рядов вбок (фильтры-«чипсы»).
+bool _hideKeyboardOnScroll(ScrollStartNotification n) {
+  if (n.dragDetails == null || n.metrics.axis != Axis.vertical) return false;
+  if (n.context?.findAncestorWidgetOfExactType<EditableText>() != null) return false;
+  final focus = FocusManager.instance.primaryFocus;
+  if (focus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+    focus!.unfocus();
+  }
+  return false;
+}
 
 /// На большом окне (во весь экран на широком мониторе) всё становится
 /// крупнее, чтобы не оставалось пустых полей. [scale] 0 — по ширине окна.

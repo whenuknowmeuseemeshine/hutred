@@ -8,6 +8,7 @@ import '../services/import_service.dart';
 import '../services/library_store.dart';
 import '../services/player_service.dart';
 import 'icons.dart';
+import 'theme.dart';
 
 /// Файл трека переместили или переименовали: спрашиваем, где он теперь.
 /// Можно указать сам файл или папку — тогда в ней (и в подпапках) найдутся
@@ -99,6 +100,8 @@ class MissingFiles {
       final c = navigatorKey.currentContext;
       if (c != null && c.mounted) {
         ScaffoldMessenger.of(c).showSnackBar(SnackBar(
+          duration: hutredToastDuration,
+          persist: false,
           content: Text(fixed == 0
               ? 'Там этих файлов не нашлось'
               : 'Нашлось файлов: $fixed${left > 0 ? '. Ещё не найдено: $left' : ''}'),

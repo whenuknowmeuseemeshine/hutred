@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,6 +23,27 @@ class UpdateToast extends StatefulWidget {
 class _UpdateToastState extends State<UpdateToast> {
   /// «Позже»/«Скрыть»: прячем до следующего состояния (готово / новая сборка).
   String? _hidden;
+
+  /// Плашка, как и все сообщения, сама прячется через 5 секунд.
+  /// Пока идёт скачивание — висит (это индикатор прогресса).
+  Timer? _autoHide;
+  String? _autoHideFor;
+
+  void _scheduleAutoHide(String state) {
+    if (state == _autoHideFor) return;
+    _autoHide?.cancel();
+    _autoHideFor = state;
+    if (state.isEmpty || state == _hidden || state.startsWith('loading')) return;
+    _autoHide = Timer(hutredToastDuration, () {
+      if (mounted) setState(() => _hidden = state);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoHide?.cancel();
+    super.dispose();
+  }
 
   String _state(UpdateService u) {
     if (u.readyToInstall) return 'ready:${u.latestBuild}';
@@ -48,6 +70,7 @@ class _UpdateToastState extends State<UpdateToast> {
     final u = context.watch<UpdateService>();
     final state = _state(u);
     final show = state.isNotEmpty && state != _hidden;
+    _scheduleAutoHide(state);
     final st = HutredStyle.of(context);
     final phone = MediaQuery.sizeOf(context).width < 700;
     final top = MediaQuery.paddingOf(context).top;
