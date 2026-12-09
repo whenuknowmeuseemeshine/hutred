@@ -122,6 +122,12 @@ class TrackFixes {
           .maybeSingle();
       if (row == null) return null;
       final at = '${row['updated_at']}';
+      // Эту правку (или более новую) уже применяли — не накатываем заново.
+      // Иначе старое исправление каждый запуск затирало то, что ты поменял
+      // у себя позже (например, свою обложку).
+      final seen = DateTime.tryParse(_applied[key] ?? '');
+      final rowAt = DateTime.tryParse(at);
+      if (seen != null && rowAt != null && !rowAt.isAfter(seen)) return null;
       final d = row['data'];
       if (d is! Map) return null;
       final stored = store.byId(t.id) ?? store.findBySource(t.source, t.uri);

@@ -2037,7 +2037,11 @@ class _AdminTiles extends StatelessWidget {
       final err = await acc.pushConfig(key, value);
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err ?? done)));
+            .showSnackBar(SnackBar(
+              content: Text(err ?? done),
+              duration: hutredToastDuration,
+              persist: false,
+            ));
       }
     }
 

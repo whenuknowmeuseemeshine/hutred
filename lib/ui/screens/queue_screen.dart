@@ -14,16 +14,18 @@ import '../theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/glass_backdrop.dart';
 import '../widgets/settings_kit.dart';
+import '../widgets/swipe_down_to_close.dart';
 import '../widgets/track_tile.dart';
 
 /// Открыть очередь. На телефоне — шторка на весь экран, которая
-/// закрывается смахиванием вниз за верхнюю часть.
+/// закрывается смахиванием вниз — за шапку или за список, когда он в самом верху.
 Future<void> showQueue(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    enableDrag: true,
+    // На телефоне смахивание ведёт SwipeDownToClose (в том числе за список).
+    enableDrag: !isTouchPlatform,
     backgroundColor: Colors.transparent,
     builder: (_) => const FractionallySizedBox(heightFactor: 1, child: QueueSheet()),
   );
@@ -81,12 +83,13 @@ class _QueueSheetState extends State<QueueSheet> {
     final k = Sk.of(context);
     final body = _content(context, k, st);
     final radius = BorderRadius.vertical(top: Radius.circular(k.sharp ? 0 : 20));
-    return ClipRRect(
+    final sheet = ClipRRect(
       borderRadius: radius,
       child: k.glass
           ? GlassBackdrop(accent: settings.accent, ink: settings.background.ink, child: body)
           : ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: body),
     );
+    return SwipeDownToClose(enabled: isTouchPlatform, child: sheet);
   }
 
   Widget _content(BuildContext context, Sk k, HutredStyle st) {
@@ -212,11 +215,15 @@ class _QueueSheetState extends State<QueueSheet> {
             ),
             const SizedBox(height: 8),
             Row(children: [
-              IconButton(
-                tooltip: 'Закрыть',
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Ic.expand_more, size: 28),
-              ),
+              // На телефоне закрываем смахиванием вниз, стрелка не нужна.
+              if (isTouchPlatform)
+                const SizedBox(width: 8)
+              else
+                IconButton(
+                  tooltip: 'Закрыть',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: Icon(Ic.expand_more, size: 28),
+                ),
               Expanded(
                 child: Text(st.sharp ? 'ОЧЕРЕДЬ' : 'Очередь',
                     style: st.display(st.glass ? 24 : 30)),

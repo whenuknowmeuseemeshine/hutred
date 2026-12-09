@@ -16,6 +16,7 @@ import '../widgets/cover_color.dart';
 import '../widgets/like_buttons.dart';
 import '../widgets/lyrics_view.dart';
 import '../widgets/mini_player.dart';
+import '../widgets/swipe_down_to_close.dart';
 import '../widgets/track_tile.dart';
 import '../theme.dart';
 import '../icons.dart';
@@ -176,11 +177,15 @@ class _TopBar extends StatelessWidget {
     final track = player.current!;
     return Row(
       children: [
-        IconButton(
-          tooltip: 'Свернуть',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: Icon(Ic.keyboard_arrow_down_rounded, size: 32),
-        ),
+        // На телефоне сворачиваем смахиванием вниз, стрелка не нужна.
+        if (_usesSwipeToCollapse)
+          const SizedBox(width: 48)
+        else
+          IconButton(
+            tooltip: 'Свернуть',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: Icon(Ic.keyboard_arrow_down_rounded, size: 32),
+          ),
         Expanded(
           child: Text(
             context.watch<WaveService>().radioLabel?.toUpperCase() ??
@@ -442,9 +447,7 @@ class LyricsPage extends StatelessWidget {
   final Color color;
 
   static Future<void> open(BuildContext context, Color color) =>
-      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
-        builder: (_) => LyricsPage(color: color),
-      ));
+      pushSwipeSheet<void>(context, (_) => LyricsPage(color: color));
 
   @override
   Widget build(BuildContext context) {
@@ -455,6 +458,8 @@ class LyricsPage extends StatelessWidget {
       backgroundColor: color,
       appBar: AppBar(
         backgroundColor: color,
+        // На телефоне закрываем смахиванием вниз, стрелка не нужна.
+        automaticallyImplyLeading: !isTouchPlatform,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -817,8 +822,11 @@ class _GlassNarrowState extends State<_GlassNarrow> {
       children: [
         Row(
           children: [
-            round(Ic.keyboard_arrow_down_rounded, 'Свернуть',
-                () => Navigator.of(context).pop()),
+            if (_usesSwipeToCollapse)
+              const SizedBox.square(dimension: 44)
+            else
+              round(Ic.keyboard_arrow_down_rounded, 'Свернуть',
+                  () => Navigator.of(context).pop()),
             Expanded(
               child: Column(children: [
                 const Text('ИГРАЕТ ИЗ',

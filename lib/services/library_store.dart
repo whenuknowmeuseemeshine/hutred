@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/playlist.dart';
 import '../models/track.dart';
+import 'offline_service.dart';
 import 'youtube_source.dart';
 
 /// Медиатека и плейлисты. Хранится в JSON-файле в папке приложения.
@@ -447,6 +448,29 @@ class LibraryStore extends ChangeNotifier {
     return out;
   }
 
+  /// Своя обложка без облака — это путь к файлу на том устройстве, где её
+  /// поставили. На другом устройстве такого файла нет, и раньше обложка
+  /// там «сбрасывалась». Если пришёл чужой путь, а здесь есть рабочая
+  /// обложка, оставляем свою.
+  static String? _keepUsableCover(String? mine, String? incoming) {
+    if (incoming == null || incoming.trim().isEmpty || incoming.startsWith('http')) {
+      return incoming;
+    }
+    if (_fileExists(incoming)) return incoming;
+    final ok = mine != null &&
+        mine.trim().isNotEmpty &&
+        (mine.startsWith('http') || _fileExists(mine));
+    return ok ? mine : incoming;
+  }
+
+  static bool _fileExists(String path) {
+    try {
+      return File(OfflineService.fixPath(path)).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Применяет изменения из облака. Побеждает более свежая версия.
   void applyRemote(List<SyncRecord> records) {
     var changed = false;
@@ -464,17 +488,21 @@ class LibraryStore extends ChangeNotifier {
         _tombs[key] = r.updatedAt;
       } else if (r.data != null) {
         if (r.kind == 'track') {
-          final t = Track.fromJson(r.data!);
+          var t = Track.fromJson(r.data!);
           final i = _tracks.indexWhere((e) => e.id == t.id);
           if (i >= 0) {
+            final kept = _keepUsableCover(_tracks[i].artworkUrl, t.artworkUrl);
+            if (kept != t.artworkUrl) t = t.copyWith(artworkUrl: kept);
             _tracks[i] = t;
           } else if (findBySource(t.source, t.uri) == null) {
             _tracks.add(t);
           }
         } else {
-          final p = Playlist.fromJson(r.data!);
+          var p = Playlist.fromJson(r.data!);
           final i = _playlists.indexWhere((e) => e.id == p.id);
           if (i >= 0) {
+            final kept = _keepUsableCover(_playlists[i].cover, p.cover);
+            if (kept != p.cover) p = p.copyWith(cover: kept);
             _playlists[i] = p;
           } else {
             _playlists.add(p);
