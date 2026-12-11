@@ -114,6 +114,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # В свежих образах Windows нет unzip, а flutter-action без него не
+      # распакует Flutter (exit 127). Ставим, только если его нет.
+      - name: unzip для flutter-action
+        shell: bash
+        run: command -v unzip || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
