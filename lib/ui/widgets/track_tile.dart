@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -49,7 +50,12 @@ class TrackTile extends StatelessWidget {
     this.trailingAction,
     this.inFavorites = false,
     this.number,
+    this.onSwipeRemove,
   });
+
+  /// На телефоне: смахнул вправо — трек удаляется (в медиатеке).
+  /// Тогда «Играть следующим» — смахиванием влево.
+  final VoidCallback? onSwipeRemove;
 
   /// Номер в списке: на компьютере в стиле «Моно»/«Резкий» строка
   /// становится строкой таблицы (# · название · альбом · время).
@@ -305,7 +311,10 @@ class TrackTile extends StatelessWidget {
       )),
     );
     // На телефоне: смахни трек вправо — он заиграет следующим (как в Spotify).
-    return desktop ? tile : SwipeToPlayNext(track: track, child: tile);
+    // В медиатеке вправо — удалить, а «следующим» — влево.
+    return desktop
+        ? tile
+        : SwipeToPlayNext(track: track, onRemove: onSwipeRemove, child: tile);
   }
 }
 
@@ -744,11 +753,14 @@ class _DownloadMark extends StatelessWidget {
 }
 
 
-/// Смахивание строки трека вправо: появляется «Играть следующим».
+/// Смахивание строки трека вбок.
+/// Без [onRemove]: вправо — «Играть следующим».
+/// С [onRemove] (медиатека): вправо — удалить, влево — «Играть следующим».
 class SwipeToPlayNext extends StatefulWidget {
-  const SwipeToPlayNext({super.key, required this.track, required this.child});
+  const SwipeToPlayNext({super.key, required this.track, required this.child, this.onRemove});
   final Track track;
   final Widget child;
+  final VoidCallback? onRemove;
 
   @override
   State<SwipeToPlayNext> createState() => _SwipeToPlayNextState();
@@ -756,13 +768,21 @@ class SwipeToPlayNext extends StatefulWidget {
 
 class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProviderStateMixin {
   static const _trigger = 84.0;
+  static const _max = 140.0;
   double _dx = 0;
   bool _armed = false;
+  bool _removing = false;
   late final AnimationController _back = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
-  )..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
+  )..addListener(() => setState(() => _dx = _from + (_to - _from) * Curves.easeOut.transform(_back.value)));
   double _from = 0;
+  double _to = 0;
+
+  bool get _canRemove => widget.onRemove != null;
+
+  /// В какую сторону «Играть следующим»: +1 вправо, −1 влево.
+  double get _nextSide => _canRemove ? -1 : 1;
 
   @override
   void dispose() {
@@ -771,49 +791,86 @@ class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProv
   }
 
   void _update(DragUpdateDetails d) {
+    if (_removing) return;
     _back.stop();
-    setState(() => _dx = (_dx + d.delta.dx).clamp(0.0, 140.0));
-    final armed = _dx >= _trigger;
+    final lo = _canRemove ? -_max : 0.0;
+    setState(() => _dx = (_dx + d.delta.dx).clamp(lo, _max));
+    final armed = _dx.abs() >= _trigger;
     if (armed != _armed) {
       _armed = armed;
       HapticFeedback.mediumImpact();
     }
   }
 
+  TickerFuture _animate(double to) {
+    _from = _dx;
+    _to = to;
+    return _back.forward(from: 0);
+  }
+
   Future<void> _end(DragEndDetails _) async {
-    if (_armed) {
+    if (_removing) return;
+    final armed = _armed;
+    final right = _dx > 0;
+    _armed = false;
+    if (armed && right && _canRemove) {
+      // Строка уезжает вправо, потом трек удаляется (внизу — «Вернуть»).
+      _removing = true;
+      try {
+        await _animate(context.size?.width ?? 400).orCancel;
+      } on TickerCanceled {
+        return;
+      }
+      widget.onRemove!();
+      return;
+    }
+    if (armed && (right ? 1 : -1) == _nextSide) {
       final player = context.read<PlayerService>();
       await player.playNext(widget.track);
       if (mounted) AppActions.toast(context, 'Заиграет следующим: ${widget.track.title}');
     }
-    _armed = false;
-    _from = _dx;
-    _back.forward(from: 0);
+    if (mounted) _animate(0);
+  }
+
+  @override
+  void didUpdateWidget(SwipeToPlayNext old) {
+    super.didUpdateWidget(old);
+    // Удаление отменили («Вернуть») и строку переиспользовали — вернуть на место.
+    if (old.track.id != widget.track.id && _removing) {
+      _removing = false;
+      _dx = 0;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final toRemove = _dx > 0 && _canRemove;
+    final color = toRemove
+        ? const Color(0xFFB4232A).withValues(alpha: _armed || _removing ? 1 : 0.6)
+        : (_armed ? scheme.primary : scheme.primary.withValues(alpha: 0.45));
+    final fg = toRemove ? Colors.white : scheme.onPrimary;
+    final label = toRemove ? 'Удалить' : 'Следующим';
+    final icon = toRemove ? Ic.delete_outline : Ic.queue_play_next;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragUpdate: _update,
       onHorizontalDragEnd: _end,
       onHorizontalDragCancel: () => _end(DragEndDetails()),
       child: Stack(children: [
-        if (_dx > 0)
+        if (_dx != 0)
           Positioned.fill(
             child: Container(
-              color: _armed ? scheme.primary : scheme.primary.withValues(alpha: 0.45),
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.only(left: 22),
+              color: color,
+              alignment: _dx > 0 ? Alignment.centerLeft : Alignment.centerRight,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
               child: Opacity(
-                opacity: (_dx / _trigger).clamp(0.0, 1.0),
+                opacity: (_dx.abs() / _trigger).clamp(0.0, 1.0),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Ic.queue_play_next, color: scheme.onPrimary),
-                  if (_dx > 110) ...[
+                  Icon(icon, color: fg),
+                  if (_dx.abs() > 110) ...[
                     const SizedBox(width: 8),
-                    Text('Следующим',
-                        style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700)),
+                    Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w700)),
                   ],
                 ]),
               ),
@@ -822,7 +879,7 @@ class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProv
         Transform.translate(
           offset: Offset(_dx, 0),
           child: ColoredBox(
-            color: _dx > 0 ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
+            color: _dx != 0 ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
             child: widget.child,
           ),
         ),

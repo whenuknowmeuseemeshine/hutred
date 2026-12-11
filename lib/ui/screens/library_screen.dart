@@ -248,6 +248,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   /// Медиатека = любимые треки (как в Spotify).
+  /// Смахнул трек вправо — он уходит из медиатеки (внизу «Вернуть»).
+  /// Только во вкладке треков: в «Скачанных» строка после этого осталась бы.
+  VoidCallback? _swipeRemove(Track t) => _tab == _Tab.tracks
+      ? () => context.read<LibraryStore>().unlike(t)
+      : null;
+
   List<Track> _visible(LibraryStore store, OfflineService offline) {
     // «Скачанные» — все скачанные треки, даже те, что только в плейлистах.
     final base = _tab == _Tab.downloaded ? store.tracks : store.favorites;
@@ -550,6 +556,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     track: tracks[i],
                     number: i + 1,
                     onTap: () => player.playTracks(tracks, start: i),
+                    onSwipeRemove: _swipeRemove(tracks[i]),
                   )
                 : Row(
                     key: ValueKey('sel${tracks[i].id}'),
@@ -976,6 +983,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             key: ValueKey(tracks[i].id),
             track: tracks[i],
             onTap: () => player.playTracks(tracks, start: i),
+            onSwipeRemove: _swipeRemove(tracks[i]),
           ),
         ),
       const SliverToBoxAdapter(child: SizedBox(height: 120)),
