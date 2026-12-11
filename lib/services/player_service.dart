@@ -477,11 +477,19 @@ class PlayerService extends ChangeNotifier {
     await playTracks(tracks, start: start, exactSource: exactSource);
   }
 
+  /// Кто запустил текущую очередь: «Моя волна» передаёт себя, всё
+  /// остальное (медиатека, поиск, плейлисты…) — null. Так волна знает,
+  /// что очередь уже не её, и не считает себя включённой.
+  Object? get queueOwner => _queueOwner;
+  Object? _queueOwner;
+
   Future<void> playTracks(List<Track> tracks, {
     int start = 0,
     bool exactSource = false,
+    Object? owner,
   }) async {
     if (tracks.isEmpty) return;
+    _queueOwner = owner;
     _resumeAt = null;
     _recommended.clear();
     _unshuffled = List.of(tracks);
@@ -490,9 +498,10 @@ class PlayerService extends ChangeNotifier {
     // Трек, на который нажали сами, играет, даже если он скрыт.
     _allowId = _queue[_index].id;
     // Режим перемешивания действует при любом запуске, в том числе по нажатию на трек.
-    if (_shuffle) _shuffleRest();
+    // Кроме волны: она сама подбирает порядок и рекомендации.
+    if (_shuffle && owner == null) _shuffleRest();
     final load = _loadCurrent(exactSource: exactSource);
-    if (_smart) unawaited(_ensureRecsAhead());
+    if (_smart && owner == null) unawaited(_ensureRecsAhead());
     await load;
   }
 
@@ -1355,7 +1364,7 @@ class PlayerService extends ChangeNotifier {
   /// прослушивания, так что рекомендации не кончаются.
   Future<void> _ensureRecsAhead() async {
     final rec = recommend;
-    if (rec == null || !_smart || _recFetching || _index < 0) return;
+    if (rec == null || !_smart || _recFetching || _index < 0 || _queueOwner != null) return;
     final need = _recSpots().length;
     if (need == 0) return;
     _recFetching = true;
