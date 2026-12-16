@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../models/track.dart';
 import 'library_store.dart';
 import 'player_service.dart';
+import 'spotify_auth.dart';
 
 /// Ссылки hutred://play?... — с сайта (кнопка «Слушать трек» в Discord)
 /// открывают трек прямо в приложении.
@@ -84,6 +85,8 @@ class DeepLinks {
     await registerWindows();
     final links = AppLinks();
     Future<void> handle(Uri uri) async {
+      // Ответ Spotify после входа (телефон).
+      if (SpotifyAuth.instance?.handleLink(uri) == true) return;
       // hutred://auth… — ссылки из писем (вход, сброс пароля), их
       // обрабатывает сам Supabase.
       if (uri.scheme == 'hutred' && uri.host == 'widget') {
