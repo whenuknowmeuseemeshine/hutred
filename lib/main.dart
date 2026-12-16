@@ -411,7 +411,13 @@ Future<void> main(List<String> args) async {
   ));
 }
 
-/// Пока активна другая программа, Hutred продолжает играть в фоне.
+/// Пока активна другая программа (например, игра), Hutred играет в фоне
+/// и почти не трогает видеокарту:
+/// - окно не в фокусе — анимации стоят, прогресс обновляется раз в секунду,
+///   караоке не пересчитывается;
+/// - то же в игровом режиме или когда окно свёрнуто — не рисуем вообще.
+/// Раньше «не в фокусе» считалось активным, и окно за игрой продолжало
+/// перерисовываться с частотой монитора.
 class _WindowsVisualActivity extends StatefulWidget {
   const _WindowsVisualActivity({required this.child});
 
@@ -423,36 +429,55 @@ class _WindowsVisualActivity extends StatefulWidget {
 
 class _WindowsVisualActivityState extends State<_WindowsVisualActivity>
     with WidgetsBindingObserver {
-  late bool _active;
+  AppLifecycleState? _state;
+  late final SettingsStore _settings = context.read<SettingsStore>();
 
   @override
   void initState() {
     super.initState();
     final binding = WidgetsBinding.instance;
-    _active = binding.lifecycleState == null ||
-        binding.lifecycleState == AppLifecycleState.resumed ||
-        binding.lifecycleState == AppLifecycleState.inactive;
-    context.read<PlayerService>().setVisualsActive(_active);
+    _state = binding.lifecycleState;
     binding.addObserver(this);
+    _settings.addListener(_apply);
+    _apply();
+  }
+
+  /// Окно в фокусе (или состояние ещё неизвестно).
+  bool get _focused => _state == null || _state == AppLifecycleState.resumed;
+
+  /// Окно видно, но в фокусе другая программа.
+  bool get _unfocused => _state == AppLifecycleState.inactive;
+
+  VisualsLevel get _level {
+    if (_focused) return VisualsLevel.full;
+    if (_unfocused && !_settings.gameMode) return VisualsLevel.reduced;
+    return VisualsLevel.off;
+  }
+
+  void _apply() {
+    if (!mounted) return;
+    context.read<PlayerService>().setVisualsLevel(_level);
+    setState(() {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
-    if (active == _active) return;
-    context.read<PlayerService>().setVisualsActive(active);
-    setState(() => _active = active);
+    if (state == _state) return;
+    _state = state;
+    _apply();
   }
 
   @override
   void dispose() {
+    _settings.removeListener(_apply);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  // Анимации (полоски-эквалайзер, шарик волны…) идут только в фокусе.
   @override
   Widget build(BuildContext context) =>
-      TickerMode(enabled: _active, child: widget.child);
+      TickerMode(enabled: _focused, child: widget.child);
 }
 
 /// Для сообщений внизу экрана из любого места (например, из плеера).

@@ -17,6 +17,9 @@ enum RepeatSetting { off, all, one }
 typedef _PlaybackSource = ({AudioSource audio, Track? online});
 
 /// Очередь воспроизведения и управление плеером.
+/// Как часто перерисовывать «живые» части интерфейса (см. setVisualsLevel).
+enum VisualsLevel { full, reduced, off }
+
 class PlayerService extends ChangeNotifier {
   /// Скачанный файл трека (раздел «Загрузки») или null.
   String? Function(Track track)? offlineAudio;
@@ -247,7 +250,10 @@ class PlayerService extends ChangeNotifier {
     onCancel: _updateKaraokeTimer,
   );
   Timer? _karaokeTimer;
-  bool _visualsActive = true;
+  /// Насколько часто перерисовывать «живые» части (прогресс, караоке).
+  VisualsLevel _visuals = VisualsLevel.full;
+  bool get _visualsActive => _visuals == VisualsLevel.full;
+  DateTime _lastVisualAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _xfTimer;
   bool _xfRunning = false;
   int _fadeToken = 0;
@@ -428,11 +434,20 @@ class PlayerService extends ChangeNotifier {
   /// Частый поток позиции — для плавной заливки караоке.
   Stream<Duration> get smoothPositionStream => _smoothPos.stream;
 
-  void setVisualsActive(bool active) {
-    if (_disposed || _visualsActive == active) return;
-    _visualsActive = active;
+  void setVisualsActive(bool active) =>
+      setVisualsLevel(active ? VisualsLevel.full : VisualsLevel.off);
+
+  /// full — окно в фокусе; reduced — окно видно, но в фокусе другая
+  /// программа (игра): прогресс раз в секунду, без караоке; off — окно
+  /// свёрнуто/скрыто или игровой режим: не перерисовываем вовсе.
+  void setVisualsLevel(VisualsLevel level) {
+    if (_disposed || _visuals == level) return;
+    _visuals = level;
     _updateKaraokeTimer();
-    if (active) _publishVisualPosition(position);
+    if (level != VisualsLevel.off) {
+      _lastVisualAt = DateTime.fromMillisecondsSinceEpoch(0);
+      _publishVisualPosition(position);
+    }
   }
 
   void _updateKaraokeTimer() {
@@ -451,7 +466,14 @@ class PlayerService extends ChangeNotifier {
   }
 
   void _publishVisualPosition(Duration value, {bool updateKaraoke = true}) {
-    if (!_visualsActive) return;
+    if (_visuals == VisualsLevel.off) return;
+    if (_visuals == VisualsLevel.reduced) {
+      final now = DateTime.now();
+      if (now.difference(_lastVisualAt) < const Duration(seconds: 1)) return;
+      _lastVisualAt = now;
+      _visualPos.add(value);
+      return;
+    }
     _visualPos.add(value);
     if (updateKaraoke && _smoothPos.hasListener) _smoothPos.add(value);
   }
