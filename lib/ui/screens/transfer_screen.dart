@@ -337,6 +337,10 @@ class _TransferScreenState extends State<TransferScreen> {
           const SizedBox(height: 20),
           const Center(child: CircularProgressIndicator()),
         ],
+        if (t.notice != null) ...[
+          const SizedBox(height: 8),
+          Text(t.notice!, style: TextStyle(color: k.muted, height: 1.4)),
+        ],
         if (t.error != null) ...[
           const SizedBox(height: 14),
           Text(t.error!, style: TextStyle(color: k.bad)),
@@ -822,6 +826,11 @@ class _TransferScreenState extends State<TransferScreen> {
             const Padding(
               padding: EdgeInsets.only(top: 24),
               child: Center(child: CircularProgressIndicator()),
+            ),
+          if (t.notice != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(t.notice!, style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4)),
             ),
           if (t.error != null)
             Padding(

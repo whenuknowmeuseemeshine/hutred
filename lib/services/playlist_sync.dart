@@ -182,7 +182,9 @@ class PlaylistSync extends ChangeNotifier {
       store.setPlaylistSource(playlistId,
           trackIds: next, sourceKeys: map, syncedAt: DateTime.now());
       final missing = keys.where((k) => map[k] == '').length;
-      return _summary(cur, added: added, removed: removed, missing: missing);
+      final summary = _summary(cur, added: added, removed: removed, missing: missing);
+      // Прочитали не весь оригинал — честно говорим, а не «всё совпадает».
+      return src.partial && src.notice != null ? '$summary. ${src.notice}' : summary;
     } finally {
       _running.remove(playlistId);
       notifyListeners();

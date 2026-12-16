@@ -284,16 +284,16 @@ class AppActions {
     final r = transfer.save(
         playlistName: single ? null : transfer.suggestedName, keepSynced: !single);
     final missed = transfer.items.length - transfer.foundCount;
+    final notice = transfer.notice;
     transfer.reset();
-    toast(
-        context,
-        r.added == 0 && missed == 0
-            ? 'Уже в медиатеке'
-            : [
-                if (r.playlist != null) 'Плейлист «${r.playlist}»',
-                'добавлено: ${tracksWord(r.added)}',
-                if (missed > 0) 'не нашлось: $missed',
-              ].join(', '));
+    final msg = r.added == 0 && missed == 0
+        ? 'Уже в медиатеке'
+        : [
+            if (r.playlist != null) 'Плейлист «${r.playlist}»',
+            'добавлено: ${tracksWord(r.added)}',
+            if (missed > 0) 'не нашлось: $missed',
+          ].join(', ');
+    toast(context, notice == null ? msg : '$msg. $notice');
   }
 
   static Future<void> addUrl(BuildContext context, String url) async {
