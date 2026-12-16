@@ -105,7 +105,7 @@ class SettingsStore extends ChangeNotifier {
   bool _autoUpdate = true;
   bool _closeToTray = true;
   bool _crossfade = false;
-  int _crossfadeSec = 6;
+  int _crossfadeMs = 6000;
   bool _fadePause = true;
   bool _gameMode = false;
   bool _guest = false;
@@ -393,11 +393,23 @@ class SettingsStore extends ChangeNotifier {
     _save();
   }
 
-  /// Длительность перехода, секунды (1–12).
-  int get crossfadeSec => _crossfadeSec;
-  set crossfadeSec(int v) {
-    _crossfadeSec = v.clamp(1, 12);
+  /// Длительность перехода, мс (0,1–12 с, шаг 0,1 с).
+  int get crossfadeMs => _crossfadeMs;
+  set crossfadeMs(int v) {
+    final ms = ((v / 100).round() * 100).clamp(100, 12000);
+    if (ms == _crossfadeMs) return;
+    _crossfadeMs = ms;
     _save();
+  }
+
+  /// То же в секундах (для ползунков).
+  double get crossfadeSec => _crossfadeMs / 1000;
+
+  /// «0,5 с», «1,2 с», «6 с».
+  String get crossfadeLabel {
+    final tenths = _crossfadeMs ~/ 100;
+    final whole = tenths ~/ 10, frac = tenths % 10;
+    return frac == 0 ? '$whole с' : '$whole,$frac с';
   }
 
   /// Эквалайзер: включён ли и усиление полос (дБ).
@@ -746,7 +758,9 @@ class SettingsStore extends ChangeNotifier {
       _autoUpdate = j['autoUpdate'] as bool? ?? true;
       _closeToTray = j['closeToTray'] as bool? ?? true;
       _crossfade = j['crossfade'] as bool? ?? false;
-      _crossfadeSec = ((j['crossfadeSec'] as num?)?.toInt() ?? 6).clamp(1, 12);
+      _crossfadeMs = ((j['crossfadeMs'] as num?)?.toInt() ??
+              (((j['crossfadeSec'] as num?)?.toDouble() ?? 6) * 1000).round())
+          .clamp(100, 12000);
       _fadePause = j['fadePause'] as bool? ?? true;
       _gameMode = j['gameMode'] as bool? ?? false;
       _guest = j['guest'] as bool? ?? false;
@@ -815,7 +829,9 @@ class SettingsStore extends ChangeNotifier {
         'autoUpdate': _autoUpdate,
         'closeToTray': _closeToTray,
         'crossfade': _crossfade,
-        'crossfadeSec': _crossfadeSec,
+        'crossfadeMs': _crossfadeMs,
+        // Для старых версий Hutred (целые секунды).
+        'crossfadeSec': (_crossfadeMs / 1000).round().clamp(1, 12),
         'fadePause': _fadePause,
         'gameMode': _gameMode,
         'guest': _guest,

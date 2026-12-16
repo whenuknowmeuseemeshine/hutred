@@ -462,7 +462,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
     return Stack(
       children: [
         Positioned.fill(child: body),
-        if (!gameMode && lyrics != null && lyrics.synced && !_loading && _origin() != null)
+        if (lyrics != null && lyrics.synced && !_loading && _origin() != null)
           Positioned(
             top: 14,
             left: 24,
@@ -686,7 +686,9 @@ class _KaraokeViewState extends State<KaraokeView> {
           .getOffsetToReveal(ro, 0.35)
           .offset
           .clamp(pos.minScrollExtent, pos.maxScrollExtent);
-      if (animate) {
+      // Без анимаций (игровой режим, окно не в фокусе) — сразу к строке:
+      // плавная прокрутка — это полсекунды кадров на полной частоте.
+      if (animate && !MediaQuery.disableAnimationsOf(context)) {
         _scroll.animateTo(target,
             duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
       } else {
@@ -708,15 +710,13 @@ class _KaraokeViewState extends State<KaraokeView> {
       color: Colors.white,
     );
 
-    if (!lyrics.synced || widget.gameMode) {
+    if (!lyrics.synced) {
       final source = widget.sourceLabel;
       return ListView(
         padding: const EdgeInsets.fromLTRB(24, 48, 24, 48),
         children: [
           Text(
-              widget.gameMode && lyrics.synced
-                  ? 'Синхронизация текста выключена в игровом режиме'
-                  : source == null
+              source == null
                       ? 'Текст без таймингов'
                       : 'Текст без таймингов · $source',
               style: const TextStyle(color: Colors.white54, fontSize: 13)),
