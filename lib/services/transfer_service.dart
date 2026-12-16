@@ -12,6 +12,7 @@ import 'audius_source.dart';
 import 'genius_service.dart';
 import 'import_service.dart';
 import 'library_store.dart';
+import 'meta_clean.dart';
 import 'settings_store.dart';
 import 'soundcloud_source.dart';
 import 'spotify_service.dart';
@@ -65,6 +66,32 @@ class TransferService extends ChangeNotifier {
   TransferStage stage = TransferStage.idle;
   String? error;
   String suggestedName = 'Перенесённое';
+
+  bool _partial = false;
+
+  /// Перенос шёл по ссылке — новый плейлист можно привязать к оригиналу.
+  String? sourceUrl;
+
+  /// Ключ строки оригинала для сверки: «исполнитель|название» без мусора.
+  static String keyOf(String artist, String title) =>
+      '${MetaClean.norm(artist)}|${MetaClean.norm(MetaClean.clean(title))}';
+
+  /// Прочитать список треков по ссылке, не трогая экран переноса.
+  /// partial — список мог прийти не целиком (виджет Spotify без ключей
+  /// показывает только первые 100 треков).
+  Future<({String name, List<TransferItem> items, bool partial})> readSource(String url) async {
+    final keep = suggestedName;
+    try {
+      _partial = false;
+      final items = await _fromUrl(url.trim());
+      return (name: suggestedName, items: items, partial: _partial);
+    } finally {
+      suggestedName = keep;
+    }
+  }
+
+  /// Найти играемый трек для строки оригинала.
+  Future<Track?> matchItem(TransferItem item) => _match(item);
   final List<TransferItem> items = [];
   int _token = 0;
 
@@ -89,6 +116,7 @@ class TransferService extends ChangeNotifier {
 
   void reset() {
     _token++;
+    sourceUrl = null;
     stage = TransferStage.idle;
     error = null;
     items.clear();
@@ -107,8 +135,10 @@ class TransferService extends ChangeNotifier {
       final firstLine = text.split('\n').first.trim();
       final isUrl = !text.contains('\n') && firstLine.startsWith('http');
       List<TransferItem> list;
+      sourceUrl = null;
       if (isUrl) {
         list = await _fromUrl(firstLine);
+        sourceUrl = firstLine;
       } else if ((fileName != null && fileName.toLowerCase().endsWith('.csv')) ||
           _looksLikeCsv(text)) {
         list = _fromCsv(text);
@@ -137,6 +167,7 @@ class TransferService extends ChangeNotifier {
 
   /// Перенос из папки на компьютере: названия берутся из имён файлов.
   Future<void> startFolder(String dirPath) async {
+    sourceUrl = null;
     final list = <TransferItem>[];
     final dir = Directory(dirPath);
     await for (final e in dir.list(recursive: true, followLinks: false)) {
@@ -160,6 +191,7 @@ class TransferService extends ChangeNotifier {
       [for (final t in store.tracks) if (t.source == TrackSource.local) t];
 
   Future<void> startRelink() async {
+    sourceUrl = null;
     suggestedName = '';
     await _run([
       for (final t in localTracks)
@@ -209,6 +241,7 @@ class TransferService extends ChangeNotifier {
       }
       final page = await spotify.listFromEmbed(url);
       suggestedName = page.name;
+      if (page.tracks.length >= 100) _partial = true;
       return [
         for (final t in page.tracks) TransferItem(t.artist, t.title, durationMs: t.durationMs)
       ];
@@ -617,7 +650,8 @@ class TransferService extends ChangeNotifier {
   }
 
   /// Добавляет найденное в медиатеку и (по желанию) в новый плейлист.
-  ({int added, String? playlist}) save({String? playlistName}) {
+  /// keepSynced — новый плейлист обновляется вместе с оригиналом по ссылке.
+  ({int added, String? playlist}) save({String? playlistName, bool keepSynced = false}) {
     if (relinking) {
       var n = 0;
       for (final i in items) {
@@ -651,6 +685,20 @@ class TransferService extends ChangeNotifier {
       final p = store.createPlaylist(playlistName);
       store.addToPlaylist(p.id, ids);
       name = p.name;
+      final url = sourceUrl;
+      if (keepSynced && url != null) {
+        store.setPlaylistSource(p.id,
+            sourceUrl: url,
+            syncedAt: DateTime.now(),
+            sourceKeys: {
+              for (final i in items)
+                keyOf(i.artist, i.title): i.found == null
+                    ? ''
+                    : !i.selected
+                        ? '-'
+                        : (store.findBySource(i.found!.source, i.found!.uri) ?? i.found!).id,
+            });
+      }
     }
     return (added: added, playlist: name);
   }

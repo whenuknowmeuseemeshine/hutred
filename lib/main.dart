@@ -33,6 +33,7 @@ import 'services/media_session.dart';
 import 'services/offline_service.dart';
 import 'services/lyrics_service.dart';
 import 'services/player_service.dart';
+import 'services/playlist_sync.dart';
 import 'services/playback_sources.dart';
 import 'services/settings_store.dart';
 import 'services/soundcloud_source.dart';
@@ -264,6 +265,8 @@ Future<void> main(List<String> args) async {
   );
   // Треки из Spotify играют с SoundCloud/YouTube.
   player.resolveSpotify = transfer.resolveSpotify;
+  // Плейлисты, привязанные к оригиналу (Spotify и др.), обновляются сами.
+  final playlistSync = PlaylistSync(store: store, transfer: transfer)..start();
   // В джеме трек из файла хозяина гости слушают онлайн-копию.
   jam.findOnline = transfer.findPlayable;
   // Загрузки: скачанное играет без интернета.
@@ -407,6 +410,7 @@ Future<void> main(List<String> args) async {
       ChangeNotifierProvider.value(value: releases),
       Provider.value(value: covers),
       ChangeNotifierProvider.value(value: transfer),
+      ChangeNotifierProvider.value(value: playlistSync),
       ChangeNotifierProvider.value(value: offline),
       Provider.value(value: spotifyCheck),
       ChangeNotifierProvider.value(value: updates),
