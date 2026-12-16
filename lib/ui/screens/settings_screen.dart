@@ -299,7 +299,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: (v) => s.crossfadeMs = (v * 1000).round(),
                   ),
                 ),
-                const Text('12 с', style: TextStyle(color: HutredTheme.muted)),
+                _CrossfadeSecondsField(
+                  enabled: true,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  fill: Theme.of(context).colorScheme.surfaceContainerHighest,
+                ),
               ]),
             ),
           if (!HutredTheme.desktop || Platform.isMacOS) ListTile(
