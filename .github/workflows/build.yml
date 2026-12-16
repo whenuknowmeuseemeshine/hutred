@@ -161,11 +161,12 @@ jobs:
   # Готовые файлы выкладываются на страницу Releases → «Hutred — последняя сборка»:
   # оттуда их удобно скачивать (и оттуда же потом будет брать обновления приложение).
   release:
-    # Выкладываем, даже если iPhone в этот раз не собирали.
+    # Выкладываем, даже если iPhone в этот раз не собрался: GitHub порой
+    # не выделяет Mac, и из-за этого не должны стоять Windows и Android.
+    # Без нового .ipa iPhone просто остаётся на прошлой версии.
     if: >-
       always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
       && needs.android.result == 'success' && needs.windows.result == 'success'
-      && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
     needs: [android, ios, windows]
     runs-on: ubuntu-latest
     permissions:
