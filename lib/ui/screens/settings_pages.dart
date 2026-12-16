@@ -1360,38 +1360,6 @@ class _LyricsPage extends StatelessWidget {
               value: s.spotifyCheck,
               onChanged: s.hasSpotifyKeys ? (v) => s.spotifyCheck = v : null),
         ),
-        // Свои плейлисты Spotify отдаёт целиком только после входа.
-        Builder(builder: (context) {
-          final auth = context.watch<SpotifyAuth>();
-          return SkRow(
-            title: auth.signedIn
-                ? 'Spotify: ${auth.userName ?? 'вход выполнен'}'
-                : 'Войти через Spotify',
-            sub: auth.signedIn
-                ? 'Твои плейлисты переносятся и обновляются целиком'
-                : 'Чтобы плейлисты больше 100 треков переносились целиком',
-            trailing: SkButton(
-              auth.signedIn ? 'Выйти' : 'Войти',
-              height: 30,
-              onTap: () async {
-                if (auth.signedIn) {
-                  await auth.signOut();
-                  return;
-                }
-                try {
-                  await auth.signIn(s.spotifyId);
-                  if (context.mounted) {
-                    AppActions.toast(context, 'Вход в Spotify выполнен: ${auth.userName ?? ''}');
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    AppActions.toast(context, '$e'.replaceFirst('Exception: ', ''));
-                  }
-                }
-              },
-            ),
-          );
-        }),
         if (acc.isAdmin)
           SkRow(
             filled: false,

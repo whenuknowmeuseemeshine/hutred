@@ -280,9 +280,9 @@ class TransferService extends ChangeNotifier {
         _partial = true;
         // Не молчим: иначе кажется, что перенеслось всё.
         notice = 'Spotify отдал только первые ${page.tracks.length} треков'
-            '${page.note != null ? ' (${page.note})' : ''}. Свои плейлисты Spotify '
-            'отдаёт целиком только после входа: Настройки → Тексты и обложки → '
-            '«Войти через Spotify»${apiError != null ? '. Ответ Spotify: $apiError' : ''}.';
+            '${page.note != null ? ' (${page.note})' : ''}. Полностью плейлисты '
+            'читаются с ключами Spotify — их задаёт админ в «Ключи Spotify»'
+            '${apiError != null ? '. Ответ Spotify: $apiError' : ''}.';
       }
       return [
         for (final t in page.tracks) TransferItem(t.artist, t.title, durationMs: t.durationMs)
