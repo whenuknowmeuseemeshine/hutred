@@ -36,6 +36,7 @@ import 'services/player_service.dart';
 import 'services/playback_sources.dart';
 import 'services/settings_store.dart';
 import 'services/soundcloud_source.dart';
+import 'services/substitutes.dart';
 import 'services/spotify_service.dart';
 import 'services/track_fixes.dart';
 import 'services/update_service.dart';
@@ -45,6 +46,7 @@ import 'services/youtube_source.dart';
 import 'services/yt_dlp.dart';
 import 'ui/widgets/glass_backdrop.dart';
 import 'ui/home_shell.dart';
+import 'ui/substitute_prompt.dart';
 import 'ui/icons.dart';
 import 'ui/missing_file.dart';
 import 'ui/spotify_check.dart';
@@ -340,6 +342,12 @@ Future<void> main(List<String> args) async {
   // «Что нового»: релизы исполнителей, на которых подписан.
   final releases = ReleasesService(wave: wave);
   player.youtubeAllowed = () => settings.youtubeAuto;
+  // Трек не играет — ищем его в другом месте и спрашиваем, включить ли оттуда.
+  final substitutes = Substitutes(soundcloud: soundcloud, youtube: youtube);
+  final substitutePrompt = SubstitutePrompt(navigatorKey: hutredNavigatorKey, player: player);
+  player.findSubstitutes =
+      (t) => substitutes.find(t, youtubeAllowed: settings.youtubeAuto);
+  player.onSubstitutesFound = (t, options) => unawaited(substitutePrompt.offer(t, options));
   player.autoplayAllowed = () => settings.autoplayRecs;
   // Новые релизы исполнителей: Deezer иногда отстаёт — добираем из Spotify.
   DeezerCatalog.extraAlbums = (artist) async {
