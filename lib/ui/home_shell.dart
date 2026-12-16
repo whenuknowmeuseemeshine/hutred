@@ -219,24 +219,36 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     final style = HutredStyle.of(context);
-    // Закреплённые плейлисты — в меню рядом с вкладками, перед Настройками.
+    // Закреплённые плейлисты стоят в общем порядке вкладок (его меняют
+    // во «Внешнем виде»), с обложкой вместо значка — как в Spotify.
     final lib = context.watch<LibraryStore>();
-    final pinned = <NavItem>[
-      for (final pid in settings.pinnedPlaylists)
-        if (lib.playlistById(pid) case final p?)
-          (id: 'pl:$pid', icon: Ic.queue_music, label: p.name, badge: 0),
-    ];
-    final items = <NavItem>[
-      for (final id in order) ...[
-        if (id == 'settings') ...pinned,
-        (
+    final friendsBadge = context.watch<FriendsService>().incoming.length;
+    NavItem? navItem(String id) {
+      if (id.startsWith('pl:')) {
+        final p = lib.playlistById(id.substring(3));
+        if (p == null) return null; // плейлист удалили
+        return (
           id: id,
-          icon: navTabs[id]!.icon,
-          label: navTabs[id]!.label,
-          badge: id == 'friends' ? context.watch<FriendsService>().incoming.length : 0,
-        ),
-      ],
-      if (!order.contains('settings')) ...pinned,
+          icon: Ic.queue_music,
+          label: p.name,
+          badge: 0,
+          art: PlaylistCollage(tracks: lib.tracksOf(p), cover: p.cover, size: 26),
+        );
+      }
+      final tab = navTabs[id];
+      if (tab == null) return null;
+      return (
+        id: id,
+        icon: tab.icon,
+        label: tab.label,
+        badge: id == 'friends' ? friendsBadge : 0,
+        art: null,
+      );
+    }
+
+    final items = <NavItem>[
+      for (final id in settings.navLayout)
+        if (navItem(id) case final it?) it,
     ];
     void onSelect(String id) {
       if (id.startsWith('pl:')) {

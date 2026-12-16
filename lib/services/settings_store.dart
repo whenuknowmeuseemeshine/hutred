@@ -126,7 +126,6 @@ class SettingsStore extends ChangeNotifier {
   bool _discordHideOnPause = false;
   List<String> _lyricsOrder = const ['lrclib', 'youtube', 'genius'];
   bool _lyricsOnCover = true;
-  List<String> _pinnedPlaylists = const [];
   String _vpnHwid = '';
   double _uiScale = 0;
   bool _eqOn = false;
@@ -152,15 +151,22 @@ class SettingsStore extends ChangeNotifier {
   int get vpnIndex => _vpnIndex;
   bool get vpnOn => _vpnOn;
 
-  /// Плейлисты, закреплённые в меню рядом с вкладками.
-  List<String> get pinnedPlaylists => _pinnedPlaylists;
-  bool isPlaylistPinned(String id) => _pinnedPlaylists.contains(id);
+  /// Плейлисты, закреплённые в меню рядом с вкладками. Они стоят в общем
+  /// порядке вкладок как «pl:<id>» — их можно двигать в «Внешнем виде».
+  List<String> get pinnedPlaylists => [
+        for (final id in _navOrder)
+          if (id.startsWith('pl:')) id.substring(3),
+      ];
+  bool isPlaylistPinned(String id) => _navOrder.contains('pl:$id');
   void setPlaylistPinned(String id, bool pinned) {
-    _pinnedPlaylists = [
-      for (final p in _pinnedPlaylists) if (p != id) p,
-      if (pinned) id,
-    ];
+    _navOrder.remove('pl:$id');
+    if (pinned) _insertBeforeSettings('pl:$id');
     _save();
+  }
+
+  void _insertBeforeSettings(String id) {
+    final at = _navOrder.indexOf('settings');
+    _navOrder.insert(at < 0 ? _navOrder.length : at, id);
   }
 
   /// Качество звука: best, normal или saver.
@@ -550,13 +556,25 @@ class SettingsStore extends ChangeNotifier {
       _hiddenTabs ?? (_phone ? _phoneHidden : const {'playlists'});
 
   /// Вкладки, которые видны на панели (Настройки скрыть нельзя).
-  List<String> get visibleNav =>
-      _navOrder.where((t) => t == 'settings' || !hiddenTabs.contains(t)).toList();
+  /// Только сами вкладки, без закреплённых плейлистов.
+  List<String> get visibleNav => _navOrder
+      .where((t) => !t.startsWith('pl:') && (t == 'settings' || !hiddenTabs.contains(t)))
+      .toList();
+
+  /// Что показывать в меню по порядку: вкладки и закреплённые плейлисты.
+  List<String> get navLayout => _navOrder
+      .where((t) => t.startsWith('pl:') || t == 'settings' || !hiddenTabs.contains(t))
+      .toList();
 
   bool isTabHidden(String id) => id != 'settings' && hiddenTabs.contains(id);
 
   void setTabHidden(String id, bool hidden) {
     if (id == 'settings') return;
+    // Закреплённый плейлист «выключить» — значит открепить.
+    if (id.startsWith('pl:')) {
+      if (hidden) setPlaylistPinned(id.substring(3), false);
+      return;
+    }
     final h = Set.of(hiddenTabs);
     hidden ? h.add(id) : h.remove(id);
     _hiddenTabs = h;
@@ -571,7 +589,11 @@ class SettingsStore extends ChangeNotifier {
   }
 
   void resetNavOrder() {
+    final pinned = pinnedPlaylists;
     _navOrder = List.of(defaultNavOrder);
+    for (final id in pinned) {
+      _insertBeforeSettings('pl:$id');
+    }
     _hiddenTabs = null;
     _save();
   }
@@ -724,7 +746,10 @@ class SettingsStore extends ChangeNotifier {
       final nav = (j['navOrder'] as List?)?.map((e) => '$e').toList();
       // Сохранённый порядок; новые вкладки встают перед «Настройками».
       if (nav != null) {
-        final kept = nav.where(defaultNavOrder.contains).toSet().toList();
+        final kept = nav
+            .where((id) => defaultNavOrder.contains(id) || id.startsWith('pl:'))
+            .toSet()
+            .toList();
         for (final id in defaultNavOrder) {
           if (kept.contains(id)) continue;
           // Джем встаёт сразу после «Плейлистов», остальное новое — перед «Настройками».
@@ -783,7 +808,10 @@ class SettingsStore extends ChangeNotifier {
         _lyricsOrder = lo;
       }
       _lyricsOnCover = j['lyricsOnCover'] as bool? ?? true;
-      _pinnedPlaylists = [for (final v in (j['pinnedPlaylists'] as List? ?? const [])) '$v'];
+      // Закреплённые раньше (до общего порядка) — встают перед «Настройками».
+      for (final v in (j['pinnedPlaylists'] as List? ?? const [])) {
+        if (!_navOrder.contains('pl:$v')) _insertBeforeSettings('pl:$v');
+      }
       // Вкладка «Плейлисты» теперь скрыта по умолчанию: плейлисты — в Медиатеке,
       // нужные можно закрепить в меню. Один раз прячем её и у старых настроек.
       if (j['playlistsTabHidden'] != true && _hiddenTabs != null) {
@@ -851,7 +879,8 @@ class SettingsStore extends ChangeNotifier {
         'discordHideOnPause': _discordHideOnPause,
         'lyricsOrder': _lyricsOrder,
         'lyricsOnCover': _lyricsOnCover,
-        'pinnedPlaylists': _pinnedPlaylists,
+        // Для старых версий Hutred.
+        'pinnedPlaylists': pinnedPlaylists,
         'playlistsTabHidden': true,
         'vpnHwid': _vpnHwid,
         'uiScale': _uiScale,

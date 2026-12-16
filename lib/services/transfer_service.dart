@@ -13,6 +13,7 @@ import 'genius_service.dart';
 import 'import_service.dart';
 import 'library_store.dart';
 import 'meta_clean.dart';
+import 'substitutes.dart';
 import 'settings_store.dart';
 import 'soundcloud_source.dart';
 import 'spotify_service.dart';
@@ -533,6 +534,29 @@ class TransferService extends ChangeNotifier {
   Future<Track?> _matchYoutube(TransferItem item) async {
     final q = item.artist.isEmpty ? item.title : '${item.artist} - ${item.title}';
     final found = await youtube.search(q);
+    // Сначала — проверка, которая понимает «Исполнитель — AWAY (Official
+    // Video)», латиницу и мусор в названии. Раньше короткие названия
+    // («AWAY») не находились: одно слово из четырёх «не похоже».
+    final want = Track(
+      id: '',
+      title: item.title,
+      artist: item.artist,
+      source: TrackSource.spotify,
+      uri: '',
+      durationMs: item.durationMs,
+      addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    Track? sure;
+    var sureScore = double.negativeInfinity;
+    for (final t in found.take(8)) {
+      if (youtube.isUnavailable(t.uri)) continue;
+      final s = Substitutes.score(want, t);
+      if (s != null && s > sureScore) {
+        sureScore = s;
+        sure = t;
+      }
+    }
+    if (sure != null) return sure;
     Track? best;
     var bestScore = 0.0;
     for (final t in found.take(8)) {
