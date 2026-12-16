@@ -460,7 +460,7 @@ extension SpotifyImport on SpotifyService {
 
   /// Без ключей: читаем открытую страницу-виджет Spotify (embed) —
   /// там есть название, исполнители и длительность каждого трека.
-  Future<({String name, List<({String artist, String title, int? durationMs})> tracks})>
+  Future<({String name, List<({String artist, String title, int? durationMs})> tracks, bool partial, String? note})>
       listFromEmbed(String url) async {
     final m = RegExp(r'(playlist|album|track)[/:]([A-Za-z0-9]+)').firstMatch(url);
     if (m == null) throw Exception('Не понял ссылку Spotify');
@@ -484,6 +484,9 @@ extension SpotifyImport on SpotifyService {
     final j = jsonDecode(data.group(1)!);
     final e = j['props']?['pageProps']?['state']?['data']?['entity'];
     if (e is! Map) throw Exception('Плейлист закрытый или удалён');
+    // Гостевой токен, который страница выдаёт сама: им дочитываем плейлист
+    // дальше первых 100 треков — без ключей и без аккаунта.
+    final guestToken = j['props']?['pageProps']?['state']?['settings']?['session']?['accessToken'];
     String clean(String s) => s.replaceAll('\u00a0', ' ').replaceAll('\u2060', '').trim();
     final out = <({String artist, String title, int? durationMs})>[];
     if (e['type'] == 'track') {
@@ -508,7 +511,66 @@ extension SpotifyImport on SpotifyService {
         ));
       }
     }
-    return (name: clean('${e['name'] ?? e['title'] ?? 'Из Spotify'}'), tracks: out);
+    // Виджет показывает максимум 100 треков — остальное просим у API
+    // гостевым токеном. Не вышло — список неполный, и мы об этом скажем.
+    var partial = false;
+    String? note;
+    if (m.group(1) == 'playlist' && out.length >= 100) {
+      partial = true;
+      if (guestToken is String && guestToken.isNotEmpty) {
+        try {
+          final more = await _playlistFrom(m.group(2)!, guestToken, offset: out.length);
+          out.addAll(more);
+          partial = false;
+        } catch (err) {
+          note = '$err'.replaceFirst('Exception: ', '');
+        }
+      } else {
+        note = 'страница Spotify не выдала токен';
+      }
+    }
+    return (
+      name: clean('${e['name'] ?? e['title'] ?? 'Из Spotify'}'),
+      tracks: out,
+      partial: partial,
+      note: note,
+    );
+  }
+
+  /// Треки плейлиста через API начиная с [offset] (по 100 за запрос).
+  Future<List<({String artist, String title, int? durationMs})>> _playlistFrom(
+      String playlistId, String token,
+      {int offset = 0}) async {
+    final out = <({String artist, String title, int? durationMs})>[];
+    Uri? next = Uri.https('api.spotify.com', '/v1/playlists/$playlistId/tracks', {
+      'offset': '$offset',
+      'limit': '100',
+      'fields': 'next,items(track(name,duration_ms,artists(name)))',
+    });
+    while (next != null && out.length < 3000) {
+      final res = await _client
+          .get(next, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) {
+        throw Exception('Spotify не отдал остальные треки (код ${res.statusCode})');
+      }
+      final j = jsonDecode(utf8.decode(res.bodyBytes));
+      for (final it in (j['items'] as List? ?? const []).whereType<Map>()) {
+        final t = it['track'];
+        if (t is! Map) continue;
+        final name = t['name'] as String?;
+        if (name == null || name.isEmpty) continue;
+        final artists = (t['artists'] as List? ?? const [])
+            .whereType<Map>()
+            .map((a) => a['name'] as String? ?? '')
+            .where((a) => a.isNotEmpty)
+            .join(', ');
+        out.add((artist: artists, title: name, durationMs: (t['duration_ms'] as num?)?.toInt()));
+      }
+      final n = j['next'];
+      next = n is String && n.isNotEmpty ? Uri.parse(n) : null;
+    }
+    return out;
   }
 
   /// Список «исполнитель — название» из плейлиста, альбома или трека Spotify.

@@ -66,6 +66,9 @@ class TransferService extends ChangeNotifier {
 
   TransferStage stage = TransferStage.idle;
   String? error;
+
+  /// Предупреждение без ошибки (например, список прочитан не целиком).
+  String? notice;
   String suggestedName = 'Перенесённое';
 
   bool _partial = false;
@@ -80,14 +83,17 @@ class TransferService extends ChangeNotifier {
   /// Прочитать список треков по ссылке, не трогая экран переноса.
   /// partial — список мог прийти не целиком (виджет Spotify без ключей
   /// показывает только первые 100 треков).
-  Future<({String name, List<TransferItem> items, bool partial})> readSource(String url) async {
-    final keep = suggestedName;
+  Future<({String name, List<TransferItem> items, bool partial, String? notice})> readSource(
+      String url) async {
+    final keepName = suggestedName, keepNotice = notice;
     try {
       _partial = false;
+      notice = null;
       final items = await _fromUrl(url.trim());
-      return (name: suggestedName, items: items, partial: _partial);
+      return (name: suggestedName, items: items, partial: _partial, notice: notice);
     } finally {
-      suggestedName = keep;
+      suggestedName = keepName;
+      notice = keepNotice;
     }
   }
 
@@ -120,6 +126,7 @@ class TransferService extends ChangeNotifier {
     sourceUrl = null;
     stage = TransferStage.idle;
     error = null;
+    notice = null;
     items.clear();
     notifyListeners();
   }
@@ -129,6 +136,7 @@ class TransferService extends ChangeNotifier {
     final token = ++_token;
     items.clear();
     error = null;
+    notice = null;
     stage = TransferStage.reading;
     notifyListeners();
     try {
@@ -231,6 +239,7 @@ class TransferService extends ChangeNotifier {
       // Виджет Spotify показывает только первые 100 треков, поэтому сначала
       // берём весь плейлист через API: своими ключами, а без них — через
       // сервер Hutred (нужен вход в аккаунт). Не вышло — тогда виджет.
+      String? apiError;
       if (u.contains('playlist')) {
         try {
           final list = await spotify.listFromUrl(
@@ -240,11 +249,20 @@ class TransferService extends ChangeNotifier {
               for (final t in list) TransferItem(t.artist, t.title, durationMs: t.durationMs)
             ];
           }
-        } catch (_) {}
+        } catch (e) {
+          apiError = '$e'.replaceFirst('Exception: ', '');
+        }
       }
       final page = await spotify.listFromEmbed(url);
       suggestedName = page.name;
-      if (page.tracks.length >= 100) _partial = true;
+      if (page.partial) {
+        _partial = true;
+        // Не молчим: иначе кажется, что перенеслось всё.
+        notice = 'Spotify отдал только первые ${page.tracks.length} треков'
+            '${page.note != null ? ' (${page.note})' : ''}. Чтобы перенести весь '
+            'плейлист, добавь ключи Spotify: Настройки → Админ (или свои в '
+            '«Тексты и обложки»)${apiError != null ? '. Ответ сервера: $apiError' : ''}.';
+      }
       return [
         for (final t in page.tracks) TransferItem(t.artist, t.title, durationMs: t.durationMs)
       ];
