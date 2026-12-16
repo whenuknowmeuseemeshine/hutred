@@ -9,7 +9,8 @@ import 'widgets/user_avatar.dart';
 import 'screens/account_screen.dart';
 
 /// Вкладка для меню: id, значок, подпись.
-typedef NavItem = ({String id, IconData icon, String label, int badge});
+/// art — картинка вместо значка (обложка закреплённого плейлиста).
+typedef NavItem = ({String id, IconData icon, String label, int badge, Widget? art});
 
 /// Счётчик на вкладке (новые заявки в друзья).
 class NavBadge extends StatelessWidget {
@@ -127,7 +128,10 @@ class _MonoNavTile extends StatelessWidget {
           child: Row(
             mainAxisAlignment: compact ? MainAxisAlignment.center : MainAxisAlignment.start,
             children: [
-              Icon(item.icon, size: 20, color: color),
+              if (item.art != null)
+                SizedBox.square(dimension: 24, child: item.art)
+              else
+                Icon(item.icon, size: 20, color: color),
               if (!compact) ...[
                 const SizedBox(width: 12),
                 Text(item.label,
@@ -410,7 +414,9 @@ class PhoneNav extends StatelessWidget {
         );
       }
       final color = sel ? HutredTheme.text : const Color(0xFFA3A3A3);
-      Widget icon = Icon(i.icon, size: 24, color: color);
+      Widget icon = i.art != null
+          ? SizedBox.square(dimension: 26, child: i.art)
+          : Icon(i.icon, size: 24, color: color);
       if (i.badge > 0) {
         icon = Stack(clipBehavior: Clip.none, children: [
           icon,

@@ -398,7 +398,8 @@ class _TabsGrid extends StatelessWidget {
     Widget tile(int i, {bool dragging = false}) {
       final id = order[i];
       final hidden = s.isTabHidden(id);
-      final label = navTabs[id]!.label;
+      final label = _navLabel(context, id);
+      final art = _navArt(context, id, 22);
       final handle = SizedBox(
         width: 28,
         height: double.infinity,
@@ -424,6 +425,7 @@ class _TabsGrid extends StatelessWidget {
                 ),
               ),
             const SizedBox(width: 3),
+            if (art != null) ...[art, const SizedBox(width: 10)],
             Expanded(
               child: Text(label,
                   maxLines: 1,
@@ -759,7 +761,7 @@ class _TabsCard extends StatelessWidget {
     Widget chip(int i) {
       final id = order[i];
       final hidden = s.isTabHidden(id);
-      final tab = navTabs[id]!;
+      final label = _navLabel(context, id);
       return Padding(
         key: ValueKey(id),
         padding: const EdgeInsets.only(right: 8),
@@ -787,7 +789,7 @@ class _TabsCard extends StatelessWidget {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text('⋮⋮', style: TextStyle(fontSize: 12, color: k.muted)),
                     const SizedBox(width: 6),
-                    Text(tab.label,
+                    Text(label,
                         style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -2552,4 +2554,29 @@ class _CrossfadeSecondsFieldState extends State<_CrossfadeSecondsField> {
       ),
     );
   }
+}
+
+
+/// Пункт порядка вкладок: вкладка или закреплённый плейлист («pl:<id>»).
+String _navLabel(BuildContext context, String id) {
+  if (id.startsWith('pl:')) {
+    final p = context.watch<LibraryStore>().playlistById(id.substring(3));
+    return p?.name ?? 'Удалённый плейлист';
+  }
+  return navTabs[id]?.label ?? id;
+}
+
+IconData _navIcon(String id) =>
+    id.startsWith('pl:') ? Ic.queue_music : (navTabs[id]?.icon ?? Ic.queue_music);
+
+/// Обложка закреплённого плейлиста (у вкладок — null).
+Widget? _navArt(BuildContext context, String id, double size) {
+  if (!id.startsWith('pl:')) return null;
+  final lib = context.watch<LibraryStore>();
+  final p = lib.playlistById(id.substring(3));
+  if (p == null) return null;
+  return SizedBox.square(
+    dimension: size,
+    child: PlaylistCollage(tracks: lib.tracksOf(p), cover: p.cover, size: size),
+  );
 }

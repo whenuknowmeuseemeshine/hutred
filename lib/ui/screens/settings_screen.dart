@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide Provider;
 import '../../services/account_service.dart';
 import '../../services/jam_service.dart';
 import '../../services/library_store.dart';
+import 'playlists_screen.dart' show PlaylistCollage;
 import '../../services/offline_service.dart';
 import '../../services/settings_store.dart';
 import '../../services/update_service.dart';
@@ -2144,14 +2145,14 @@ class _NavOrderEditor extends StatelessWidget {
             for (var i = 0; i < order.length; i++)
               ListTile(
                 key: ValueKey(order[i]),
-                leading: Icon(navTabs[order[i]]!.icon),
+                leading: _navArt(context, order[i], 24) ?? Icon(_navIcon(order[i])),
                 // Скрытую вкладку можно открыть отсюда.
                 onTap: s.isTabHidden(order[i])
                     ? () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => navPage(order[i])))
                     : null,
                 subtitle: s.isTabHidden(order[i]) ? const Text('Скрыта — нажми, чтобы открыть') : null,
-                title: Text(navTabs[order[i]]!.label,
+                title: Text(_navLabel(context, order[i]),
                     style: TextStyle(
                         color: s.isTabHidden(order[i]) ? HutredTheme.muted : null)),
                 trailing: Row(
