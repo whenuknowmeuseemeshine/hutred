@@ -889,7 +889,7 @@ class _PlayPage extends StatelessWidget {
           }),
         ),
         Row(children: [
-          Text('1 с', style: k.small),
+          Text('0,1 с', style: k.small),
           Expanded(
             child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
@@ -915,8 +915,13 @@ class _PlayPage extends StatelessWidget {
               ),
             ),
           ),
-          Text(s.crossfadeLabel,
-              style: k.st.caption(color: k.text, size: 13).copyWith(fontWeight: FontWeight.w700)),
+          // Точное значение можно вписать самому: «0,3», «1.5», «7».
+          _CrossfadeSecondsField(
+            enabled: s.crossfade,
+            style: k.st.caption(color: k.text, size: 13).copyWith(fontWeight: FontWeight.w700),
+            fill: k.inner,
+            radius: k.ri,
+          ),
         ]),
       ]),
     );
@@ -2459,5 +2464,92 @@ class _AdminPageState extends State<_AdminPage> {
         ]),
       ),
     ]);
+  }
+}
+
+
+/// Поле «сколько секунд длится переход»: вписываешь число (0,1–12,
+/// через запятую или точку), Enter или клик мимо — сохранилось.
+class _CrossfadeSecondsField extends StatefulWidget {
+  const _CrossfadeSecondsField({
+    required this.enabled,
+    required this.style,
+    this.fill,
+    this.radius = 8,
+  });
+
+  final bool enabled;
+  final TextStyle style;
+  final Color? fill;
+  final double radius;
+
+  @override
+  State<_CrossfadeSecondsField> createState() => _CrossfadeSecondsFieldState();
+}
+
+class _CrossfadeSecondsFieldState extends State<_CrossfadeSecondsField> {
+  final _c = TextEditingController();
+  final _focus = FocusNode();
+
+  static String _format(int ms) {
+    final tenths = ms ~/ 100;
+    final whole = tenths ~/ 10, frac = tenths % 10;
+    return frac == 0 ? '$whole' : '$whole,$frac';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _commit();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _commit() {
+    final s = context.read<SettingsStore>();
+    final v = double.tryParse(_c.text.trim().replaceAll(',', '.'));
+    if (v != null && v > 0) s.crossfadeMs = (v * 1000).round();
+    // Вписали ерунду или вне 0,1–12 — показываем то, что сохранилось.
+    _c.text = _format(s.crossfadeMs);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = context.select<SettingsStore, int>((s) => s.crossfadeMs);
+    // Пока поле не редактируют — показываем текущее значение (его же
+    // двигает ползунок).
+    if (!_focus.hasFocus && _c.text != _format(ms)) _c.text = _format(ms);
+    return SizedBox(
+      width: 74,
+      child: TextField(
+        controller: _c,
+        focusNode: _focus,
+        enabled: widget.enabled,
+        textAlign: TextAlign.center,
+        style: widget.style,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+        onSubmitted: (_) => _commit(),
+        decoration: InputDecoration(
+          isDense: true,
+          suffixText: 'с',
+          suffixStyle: widget.style,
+          filled: widget.fill != null,
+          fillColor: widget.fill,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(widget.radius),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
   }
 }
