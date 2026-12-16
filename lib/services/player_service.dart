@@ -18,7 +18,10 @@ typedef _PlaybackSource = ({AudioSource audio, Track? online});
 
 /// Очередь воспроизведения и управление плеером.
 /// Как часто перерисовывать «живые» части интерфейса (см. setVisualsLevel).
-enum VisualsLevel { full, reduced, off }
+/// full — окно в фокусе; reduced — видно, но в фокусе другая программа
+/// (4 раза в секунду); economy — то же в игровом режиме (2 раза в секунду);
+/// off — окно свёрнуто или спрятано в трей.
+enum VisualsLevel { full, reduced, economy, off }
 
 class PlayerService extends ChangeNotifier {
   /// Скачанный файл трека (раздел «Загрузки») или null.
@@ -171,7 +174,8 @@ class PlayerService extends ChangeNotifier {
   // ---------- Плавность ----------
 
   /// Плавный переход между треками (секунды; 0 — выключен).
-  int Function() crossfadeSeconds = () => 0;
+  /// Длительность плавного перехода, мс (0 — выключен).
+  int Function() crossfadeMs = () => 0;
 
   /// Пауза и продолжение плавно (затихание ~0,5 с).
   bool Function() fadeOnPause = () => true;
@@ -321,12 +325,17 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> _checkCrossfade() async {
     if (_shuffle && _repeat == RepeatSetting.all && _index == _queue.length - 1) return;
-    final secs = crossfadeSeconds();
-    if (secs <= 0 || _xfRunning || _loading || !playing) return;
+    final ms = crossfadeMs();
+    if (ms <= 0 || _xfRunning || _loading || !playing) return;
+    final fade = Duration(milliseconds: ms);
     final dur = _player.duration;
-    if (dur == null || dur.inSeconds < secs * 2 + 5) return;
+    if (dur == null || dur < fade * 2 + const Duration(seconds: 5)) return;
     final left = dur - _player.position;
-    if (left > Duration(seconds: secs) || left <= const Duration(milliseconds: 600)) return;
+    // Следующий трек готовим заранее (на это уходит до пары секунд),
+    // а вступает он ровно за [fade] до конца — иначе короткий переход
+    // (0,5 с) просто не успевал бы начаться.
+    const lead = Duration(milliseconds: 2500);
+    if (left > fade + lead || left <= const Duration(milliseconds: 150)) return;
     final j = _autoNextIndex();
     if (j == null) return;
     _xfRunning = true;
@@ -346,6 +355,21 @@ class PlayerService extends ChangeNotifier {
       if (token != _loadToken || !playing) {
         return;
       }
+      // Ждём момента вступления: за [fade] до конца текущего трека.
+      while (true) {
+        final d = _player.duration ?? dur;
+        final rem = d - _player.position;
+        if (rem <= fade) break;
+        // Перемотали назад или поставили паузу — переход отменяется.
+        if (token != _loadToken || !playing || rem > fade + lead + const Duration(seconds: 1)) {
+          unawaited(incoming.stop().catchError((Object _) {}));
+          return;
+        }
+        final wait = rem - fade;
+        await Future.delayed(
+            wait < const Duration(milliseconds: 40) ? wait : const Duration(milliseconds: 40));
+      }
+      if (token != _loadToken || !playing) return;
       final outgoing = _player;
       final fadeLen = _player.duration! - _player.position;
       // Переключаемся: теперь «текущий» — новый трек.
@@ -437,9 +461,6 @@ class PlayerService extends ChangeNotifier {
   void setVisualsActive(bool active) =>
       setVisualsLevel(active ? VisualsLevel.full : VisualsLevel.off);
 
-  /// full — окно в фокусе; reduced — окно видно, но в фокусе другая
-  /// программа (игра): прогресс раз в секунду, без караоке; off — окно
-  /// свёрнуто/скрыто или игровой режим: не перерисовываем вовсе.
   void setVisualsLevel(VisualsLevel level) {
     if (_disposed || _visuals == level) return;
     _visuals = level;
@@ -467,11 +488,17 @@ class PlayerService extends ChangeNotifier {
 
   void _publishVisualPosition(Duration value, {bool updateKaraoke = true}) {
     if (_visuals == VisualsLevel.off) return;
-    if (_visuals == VisualsLevel.reduced) {
+    if (_visuals != VisualsLevel.full) {
+      // Окно не в фокусе: прогресс и подсветка строк текста живут,
+      // но обновляются редко — почти не тратят видеокарту.
+      final every = _visuals == VisualsLevel.reduced
+          ? const Duration(milliseconds: 250)
+          : const Duration(milliseconds: 500);
       final now = DateTime.now();
-      if (now.difference(_lastVisualAt) < const Duration(seconds: 1)) return;
+      if (now.difference(_lastVisualAt) < every) return;
       _lastVisualAt = now;
       _visualPos.add(value);
+      if (_smoothPos.hasListener) _smoothPos.add(value);
       return;
     }
     _visualPos.add(value);

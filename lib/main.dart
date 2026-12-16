@@ -147,7 +147,7 @@ Future<void> main(List<String> args) async {
   player.playbackSources = await PlaybackSources.load();
   // Громкость с прошлого запуска.
   await player.setVolume(settings.volume, remember: false);
-  player.crossfadeSeconds = () => settings.crossfade ? settings.crossfadeSec : 0;
+  player.crossfadeMs = () => settings.crossfade ? settings.crossfadeMs : 0;
   player.fadeOnPause = () => settings.fadePause;
   // Эквалайзер (Android).
   unawaited(player.setEqualizer(settings.eqOn, settings.eqGains));
@@ -411,13 +411,15 @@ Future<void> main(List<String> args) async {
   ));
 }
 
-/// Пока активна другая программа (например, игра), Hutred играет в фоне
-/// и почти не трогает видеокарту:
-/// - окно не в фокусе — анимации стоят, прогресс обновляется раз в секунду,
-///   караоке не пересчитывается;
-/// - то же в игровом режиме или когда окно свёрнуто — не рисуем вообще.
-/// Раньше «не в фокусе» считалось активным, и окно за игрой продолжало
-/// перерисовываться с частотой монитора.
+/// Окно Hutred видно, но в фокусе другая программа (игра, браузер).
+/// Тогда «вечные» анимации (полоски-эквалайзер, шарик волны) стоят.
+final hutredWindowUnfocused = ValueNotifier<bool>(false);
+
+/// Пока активна другая программа (например, игра), Hutred не отнимает
+/// у неё видеокарту, но и не «замирает», как раньше:
+/// - не в фокусе — прогресс и строки текста обновляются 4 раза в секунду
+///   (в игровом режиме 2), смена трека видна, вечные анимации стоят;
+/// - свёрнут или в трее — не рисуем вообще.
 class _WindowsVisualActivity extends StatefulWidget {
   const _WindowsVisualActivity({required this.child});
 
@@ -450,13 +452,15 @@ class _WindowsVisualActivityState extends State<_WindowsVisualActivity>
 
   VisualsLevel get _level {
     if (_focused) return VisualsLevel.full;
-    if (_unfocused && !_settings.gameMode) return VisualsLevel.reduced;
+    if (_unfocused) return _settings.gameMode ? VisualsLevel.economy : VisualsLevel.reduced;
     return VisualsLevel.off;
   }
 
   void _apply() {
     if (!mounted) return;
-    context.read<PlayerService>().setVisualsLevel(_level);
+    final level = _level;
+    context.read<PlayerService>().setVisualsLevel(level);
+    hutredWindowUnfocused.value = level == VisualsLevel.reduced || level == VisualsLevel.economy;
     setState(() {});
   }
 
@@ -474,10 +478,10 @@ class _WindowsVisualActivityState extends State<_WindowsVisualActivity>
     super.dispose();
   }
 
-  // Анимации (полоски-эквалайзер, шарик волны…) идут только в фокусе.
+  // Совсем без анимаций — только когда окна не видно.
   @override
   Widget build(BuildContext context) =>
-      TickerMode(enabled: _focused, child: widget.child);
+      TickerMode(enabled: _level != VisualsLevel.off, child: widget.child);
 }
 
 /// Для сообщений внизу экрана из любого места (например, из плеера).
@@ -516,13 +520,18 @@ class HutredApp extends StatelessWidget {
         final mq = MediaQuery.of(context);
         const h = HutredTitleBar.height;
         return Stack(children: [
-          MediaQuery(
-            data: mq.copyWith(
-              padding: mq.padding.copyWith(top: mq.padding.top + h),
-              viewPadding: mq.viewPadding.copyWith(top: mq.viewPadding.top + h),
-              disableAnimations: mq.disableAnimations || settings.gameMode,
+          ValueListenableBuilder<bool>(
+            valueListenable: hutredWindowUnfocused,
+            child: child,
+            builder: (context, unfocused, child) => MediaQuery(
+              data: mq.copyWith(
+                padding: mq.padding.copyWith(top: mq.padding.top + h),
+                viewPadding: mq.viewPadding.copyWith(top: mq.viewPadding.top + h),
+                // Игровой режим или окно не в фокусе — без вечных анимаций.
+                disableAnimations: mq.disableAnimations || settings.gameMode || unfocused,
+              ),
+              child: child!,
             ),
-            child: child!,
           ),
           const Positioned(top: 0, left: 0, right: 0, child: HutredTitleBar()),
         ]);

@@ -279,7 +279,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             secondary: Icon(Ic.swap_horiz_rounded),
             title: const Text('Плавный переход между треками'),
             subtitle: Text(s.crossfade
-                ? 'Следующий трек вступает за ${s.crossfadeSec} с до конца'
+                ? 'Следующий трек вступает за ${s.crossfadeLabel} до конца'
                 : 'Как в Spotify: треки перетекают друг в друга без тишины'),
             value: s.crossfade,
             onChanged: (v) => s.crossfade = v,
@@ -288,15 +288,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(56, 0, 16, 8),
               child: Row(children: [
-                const Text('1 с', style: TextStyle(color: HutredTheme.muted)),
+                const Text('0,1 с', style: TextStyle(color: HutredTheme.muted)),
                 Expanded(
                   child: Slider(
-                    min: 1,
+                    min: 0.1,
                     max: 12,
-                    divisions: 11,
-                    value: s.crossfadeSec.toDouble(),
-                    label: '${s.crossfadeSec} с',
-                    onChanged: (v) => s.crossfadeSec = v.round(),
+                    divisions: 119,
+                    value: s.crossfadeSec,
+                    label: s.crossfadeLabel,
+                    onChanged: (v) => s.crossfadeMs = (v * 1000).round(),
                   ),
                 ),
                 const Text('12 с', style: TextStyle(color: HutredTheme.muted)),

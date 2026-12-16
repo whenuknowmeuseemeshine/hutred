@@ -860,7 +860,7 @@ class _PlayPage extends StatelessWidget {
           decoration: BoxDecoration(color: k.deep, borderRadius: BorderRadius.circular(k.ri)),
           clipBehavior: Clip.antiAlias,
           child: Builder(builder: (context) {
-            final overlap = s.crossfade ? 0.12 + 0.26 * (s.crossfadeSec - 1) / 11 : 0.0;
+            final overlap = s.crossfade ? 0.12 + 0.26 * (s.crossfadeSec - 0.1) / 11.9 : 0.0;
             final wf = 0.5 + overlap / 2;
             Widget bar(bool left) => Align(
                   alignment: left ? Alignment.centerLeft : Alignment.centerRight,
@@ -906,16 +906,16 @@ class _PlayPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Slider(
-                  min: 1,
+                  min: 0.1,
                   max: 12,
-                  divisions: 11,
-                  value: s.crossfadeSec.toDouble(),
-                  onChanged: s.crossfade ? (v) => s.crossfadeSec = v.round() : null,
+                  divisions: 119,
+                  value: s.crossfadeSec,
+                  onChanged: s.crossfade ? (v) => s.crossfadeMs = (v * 1000).round() : null,
                 ),
               ),
             ),
           ),
-          Text('${s.crossfadeSec} с',
+          Text(s.crossfadeLabel,
               style: k.st.caption(color: k.text, size: 13).copyWith(fontWeight: FontWeight.w700)),
         ]),
       ]),
@@ -957,8 +957,9 @@ class _PlayPage extends StatelessWidget {
         SkCard(
           child: SkHead(
             title: 'Игровой режим',
-            sub: 'Отключает анимации и синхронизацию текста, а пока ты в другой '
-                'программе — окно Hutred совсем не перерисовывается. Музыка играет.',
+            sub: 'Без анимаций интерфейса. Пока ты в игре, окно Hutred '
+                'обновляется 2 раза в секунду — его видно на втором мониторе, '
+                'а FPS в игре не страдает.',
             trailing: SkToggle(value: s.gameMode, onChanged: (v) => s.gameMode = v),
           ),
         ),
