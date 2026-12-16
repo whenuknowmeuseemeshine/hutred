@@ -545,6 +545,15 @@ extension SpotifyImport on SpotifyService {
     );
   }
 
+  /// Весь плейлист по ссылке токеном вошедшего пользователя («Войти через
+  /// Spotify»): так Spotify отдаёт свои плейлисты целиком.
+  Future<List<({String artist, String title, int? durationMs})>> playlistWithToken(
+      String url, String token) {
+    final m = RegExp(r'playlist[/:]([A-Za-z0-9]+)').firstMatch(url);
+    if (m == null) throw Exception('Не понял ссылку на плейлист Spotify');
+    return _playlistFrom(m.group(1)!, token);
+  }
+
   /// Треки плейлиста через API начиная с [offset] (по 100 за запрос).
   Future<List<({String artist, String title, int? durationMs})>> _playlistFrom(
       String playlistId, String token,

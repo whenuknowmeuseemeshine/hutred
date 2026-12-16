@@ -13,6 +13,7 @@ import 'genius_service.dart';
 import 'import_service.dart';
 import 'library_store.dart';
 import 'meta_clean.dart';
+import 'spotify_auth.dart';
 import 'substitutes.dart';
 import 'settings_store.dart';
 import 'soundcloud_source.dart';
@@ -66,6 +67,9 @@ class TransferService extends ChangeNotifier {
 
   TransferStage stage = TransferStage.idle;
   String? error;
+
+  /// «Войти через Spotify» — свои плейлисты читаются целиком.
+  SpotifyAuth? spotifyAuth;
 
   /// Предупреждение без ошибки (например, список прочитан не целиком).
   String? notice;
@@ -240,6 +244,23 @@ class TransferService extends ChangeNotifier {
       // берём весь плейлист через API: своими ключами, а без них — через
       // сервер Hutred (нужен вход в аккаунт). Не вышло — тогда виджет.
       String? apiError;
+      // Вошёл через Spotify — свои плейлисты Spotify отдаёт целиком.
+      final auth = spotifyAuth;
+      if (u.contains('playlist') && auth != null && auth.signedIn) {
+        try {
+          final token = await auth.token();
+          if (token != null) {
+            final list = await spotify.playlistWithToken(url, token);
+            if (list.isNotEmpty) {
+              return [
+                for (final t in list) TransferItem(t.artist, t.title, durationMs: t.durationMs)
+              ];
+            }
+          }
+        } catch (e) {
+          apiError = '$e'.replaceFirst('Exception: ', '');
+        }
+      }
       if (u.contains('playlist')) {
         try {
           final list = await spotify.listFromUrl(
@@ -250,7 +271,7 @@ class TransferService extends ChangeNotifier {
             ];
           }
         } catch (e) {
-          apiError = '$e'.replaceFirst('Exception: ', '');
+          apiError ??= '$e'.replaceFirst('Exception: ', '');
         }
       }
       final page = await spotify.listFromEmbed(url);
@@ -259,9 +280,9 @@ class TransferService extends ChangeNotifier {
         _partial = true;
         // Не молчим: иначе кажется, что перенеслось всё.
         notice = 'Spotify отдал только первые ${page.tracks.length} треков'
-            '${page.note != null ? ' (${page.note})' : ''}. Чтобы перенести весь '
-            'плейлист, добавь ключи Spotify: Настройки → Админ (или свои в '
-            '«Тексты и обложки»)${apiError != null ? '. Ответ сервера: $apiError' : ''}.';
+            '${page.note != null ? ' (${page.note})' : ''}. Свои плейлисты Spotify '
+            'отдаёт целиком только после входа: Настройки → Тексты и обложки → '
+            '«Войти через Spotify»${apiError != null ? '. Ответ Spotify: $apiError' : ''}.';
       }
       return [
         for (final t in page.tracks) TransferItem(t.artist, t.title, durationMs: t.durationMs)

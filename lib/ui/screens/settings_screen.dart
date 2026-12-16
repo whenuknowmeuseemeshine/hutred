@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide Provider;
 import '../../services/account_service.dart';
 import '../../services/jam_service.dart';
 import '../../services/library_store.dart';
+import '../../services/spotify_auth.dart';
 import 'playlists_screen.dart' show PlaylistCollage;
 import '../../services/offline_service.dart';
 import '../../services/settings_store.dart';

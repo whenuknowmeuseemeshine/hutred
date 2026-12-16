@@ -39,6 +39,7 @@ import 'services/settings_store.dart';
 import 'services/soundcloud_source.dart';
 import 'services/substitutes.dart';
 import 'services/spotify_service.dart';
+import 'services/spotify_auth.dart';
 import 'services/track_fixes.dart';
 import 'services/update_service.dart';
 import 'services/transfer_service.dart';
@@ -256,13 +257,16 @@ Future<void> main(List<String> args) async {
   });
   // Не советовать то, что уже есть в медиатеке (в том числе с другой площадки).
   player.isDuplicate = wave.isOwnedLike;
+  // «Войти через Spotify» — свои плейлисты читаются целиком.
+  final spotifyAuth = SpotifyAuth();
+  await spotifyAuth.load();
   final transfer = TransferService(
     store: store,
     settings: settings,
     youtube: youtube,
     soundcloud: soundcloud,
     spotify: spotify,
-  );
+  )..spotifyAuth = spotifyAuth;
   // Треки из Spotify играют с SoundCloud/YouTube.
   player.resolveSpotify = transfer.resolveSpotify;
   // Плейлисты, привязанные к оригиналу (Spotify и др.), обновляются сами.
@@ -411,6 +415,7 @@ Future<void> main(List<String> args) async {
       Provider.value(value: covers),
       ChangeNotifierProvider.value(value: transfer),
       ChangeNotifierProvider.value(value: playlistSync),
+      ChangeNotifierProvider.value(value: spotifyAuth),
       ChangeNotifierProvider.value(value: offline),
       Provider.value(value: spotifyCheck),
       ChangeNotifierProvider.value(value: updates),
