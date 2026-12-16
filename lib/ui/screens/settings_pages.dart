@@ -957,7 +957,8 @@ class _PlayPage extends StatelessWidget {
         SkCard(
           child: SkHead(
             title: 'Игровой режим',
-            sub: 'Отключает анимации интерфейса и синхронизацию текста трека.',
+            sub: 'Отключает анимации и синхронизацию текста, а пока ты в другой '
+                'программе — окно Hutred совсем не перерисовывается. Музыка играет.',
             trailing: SkToggle(value: s.gameMode, onChanged: (v) => s.gameMode = v),
           ),
         ),
