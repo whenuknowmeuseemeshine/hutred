@@ -310,6 +310,24 @@ class LibraryStore extends ChangeNotifier {
     ));
   }
 
+  /// Итог сверки с оригиналом (см. PlaylistSync) или привязка/отвязка.
+  void setPlaylistSource(String id,
+      {List<String>? trackIds,
+      String? sourceUrl,
+      Map<String, String>? sourceKeys,
+      DateTime? syncedAt,
+      bool unlink = false}) {
+    final p = playlistById(id);
+    if (p == null) return;
+    _replacePlaylist(p.copyWith(
+      trackIds: trackIds,
+      sourceUrl: sourceUrl,
+      sourceKeys: sourceKeys,
+      syncedAt: syncedAt,
+      unlink: unlink,
+    ));
+  }
+
   void deletePlaylist(String id) {
     _playlists.removeWhere((p) => p.id == id);
     _bury('playlist:$id');

@@ -11,6 +11,9 @@ class Playlist {
     this.followId,
     this.owner,
     this.followedTracks,
+    this.sourceUrl,
+    this.sourceKeys,
+    this.syncedAt,
   });
 
   final String id;
@@ -36,6 +39,30 @@ class Playlist {
 
   bool get isFollowed => followId != null;
 
+  /// Ссылка на оригинал (Spotify, Яндекс Музыка, YouTube, SoundCloud):
+  /// плейлист обновляется вместе с ним. null — обычный плейлист.
+  final String? sourceUrl;
+
+  /// Строка оригинала («исполнитель|название») → id трека в Hutred.
+  /// '' — пока не нашёлся (поищем снова), '-' — не добавлять
+  /// (сняли галочку при переносе или сами убрали из плейлиста).
+  final Map<String, String>? sourceKeys;
+
+  /// Когда последний раз сверяли с оригиналом.
+  final DateTime? syncedAt;
+
+  bool get isLinked => sourceUrl != null && sourceUrl!.isNotEmpty;
+
+  /// Откуда оригинал — для подписей.
+  String get sourceName {
+    final u = (sourceUrl ?? '').toLowerCase();
+    if (u.contains('spotify')) return 'Spotify';
+    if (u.contains('yandex')) return 'Яндекс Музыки';
+    if (u.contains('youtu')) return 'YouTube';
+    if (u.contains('soundcloud')) return 'SoundCloud';
+    return 'оригинала';
+  }
+
   Playlist copyWith({
     String? name,
     List<String>? trackIds,
@@ -44,6 +71,10 @@ class Playlist {
     bool removeCover = false,
     String? owner,
     List<Track>? followedTracks,
+    String? sourceUrl,
+    Map<String, String>? sourceKeys,
+    DateTime? syncedAt,
+    bool unlink = false,
   }) =>
       Playlist(
         id: id,
@@ -55,6 +86,9 @@ class Playlist {
         followId: followId,
         owner: owner ?? this.owner,
         followedTracks: followedTracks ?? this.followedTracks,
+        sourceUrl: unlink ? null : (sourceUrl ?? this.sourceUrl),
+        sourceKeys: unlink ? null : (sourceKeys ?? this.sourceKeys),
+        syncedAt: unlink ? null : (syncedAt ?? this.syncedAt),
       );
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +102,9 @@ class Playlist {
         if (owner != null) 'owner': owner,
         if (followedTracks != null)
           'followedTracks': [for (final t in followedTracks!) t.toJson()],
+        if (sourceUrl != null) 'sourceUrl': sourceUrl,
+        if (sourceKeys != null) 'sourceKeys': sourceKeys,
+        if (syncedAt != null) 'syncedAt': syncedAt!.toUtc().toIso8601String(),
       };
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
@@ -86,6 +123,14 @@ class Playlist {
                 for (final t in j['followedTracks'] as List)
                   if (t is Map) Track.fromJson(Map<String, dynamic>.from(t)),
               ],
+        sourceUrl: j['sourceUrl'] as String?,
+        sourceKeys: j['sourceKeys'] is Map
+            ? {
+                for (final e in (j['sourceKeys'] as Map).entries)
+                  '${e.key}': '${e.value}',
+              }
+            : null,
+        syncedAt: DateTime.tryParse(j['syncedAt'] as String? ?? '')?.toLocal(),
       );
 }
 

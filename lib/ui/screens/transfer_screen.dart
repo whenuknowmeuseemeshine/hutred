@@ -26,6 +26,23 @@ class TransferScreen extends StatefulWidget {
 
 class _TransferScreenState extends State<TransferScreen> {
   final _input = TextEditingController();
+
+  /// Новый плейлист по ссылке обновляется вместе с оригиналом.
+  bool _keepSynced = true;
+
+  /// Галочка «обновлять вместе с оригиналом» — только для переноса по ссылке.
+  Widget _syncToggle(TransferService t) => t.sourceUrl == null
+      ? const SizedBox.shrink()
+      : CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _keepSynced,
+          onChanged: (v) => setState(() => _keepSynced = v ?? true),
+          title: const Text('Обновлять вместе с оригиналом'),
+          subtitle: const Text(
+              'Добавят или уберут треки в оригинале — плейлист в Hutred обновится сам'),
+        );
   final _name = TextEditingController();
 
   @override
@@ -77,7 +94,7 @@ class _TransferScreenState extends State<TransferScreen> {
   void _save() {
     final t = context.read<TransferService>();
     final relink = t.relinking;
-    final r = t.save(playlistName: _name.text);
+    final r = t.save(playlistName: _name.text, keepSynced: _keepSynced);
     AppActions.toast(
         context,
         relink
@@ -421,6 +438,7 @@ class _TransferScreenState extends State<TransferScreen> {
               ),
             ]),
           ),
+          _syncToggle(t),
           const SizedBox(height: 10),
         ],
         SkButton(
@@ -753,6 +771,7 @@ class _TransferScreenState extends State<TransferScreen> {
                 helperText: 'Пусто — только в медиатеку',
               ),
             ),
+            _syncToggle(t),
           ],
           const SizedBox(height: 14),
           StyleButton(

@@ -280,7 +280,9 @@ class AppActions {
       return;
     }
     final single = transfer.items.length == 1;
-    final r = transfer.save(playlistName: single ? null : transfer.suggestedName);
+    // Плейлист по ссылке сразу привязываем к оригиналу: обновится вместе с ним.
+    final r = transfer.save(
+        playlistName: single ? null : transfer.suggestedName, keepSynced: !single);
     final missed = transfer.items.length - transfer.foundCount;
     transfer.reset();
     toast(

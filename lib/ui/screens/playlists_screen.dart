@@ -10,6 +10,7 @@ import '../../services/library_store.dart';
 import '../../services/settings_store.dart';
 import '../../services/offline_service.dart';
 import '../../services/player_service.dart';
+import '../../services/playlist_sync.dart';
 import '../actions.dart';
 import '../theme.dart';
 import '../widgets/artwork.dart';
@@ -210,6 +211,73 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
         description: res.description,
         cover: cover,
         removeCover: res.removeCover && cover == null);
+  }
+
+  static String _ago(DateTime? t) {
+    if (t == null) return 'ещё не обновлялся';
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'обновлён только что';
+    if (d.inHours < 1) return 'обновлён ${d.inMinutes} мин назад';
+    if (d.inDays < 1) return 'обновлён ${d.inHours} ч назад';
+    return 'обновлён ${d.inDays} дн. назад';
+  }
+
+  /// Привязка к оригиналу: вставить ссылку / обновить сейчас / отвязать.
+  Future<void> _sourceDialog(BuildContext context, Playlist p) async {
+    final sync = context.read<PlaylistSync>();
+    final url = TextEditingController(text: p.sourceUrl ?? '');
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(p.isLinked ? 'Обновляется из ${p.sourceName}' : 'Обновлять из оригинала'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            p.isLinked
+                ? 'Новые треки оригинала добавляются сами, убранные — убираются '
+                    '(в медиатеке остаются). Свои добавленные треки не трогаем. '
+                    'Сверка — при запуске и каждые 3 часа; ${_ago(p.syncedAt)}.'
+                : 'Вставь ссылку на открытый плейлист Spotify, Яндекс Музыки, '
+                    'YouTube или SoundCloud — этот плейлист будет обновляться вместе с ним.',
+            style: const TextStyle(height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: url,
+            readOnly: p.isLinked,
+            decoration: const InputDecoration(
+              labelText: 'Ссылка на оригинал',
+              hintText: 'https://open.spotify.com/playlist/…',
+            ),
+          ),
+        ]),
+        actions: [
+          if (p.isLinked)
+            TextButton(onPressed: () => Navigator.pop(c, 'unlink'), child: const Text('Отвязать')),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, p.isLinked ? 'sync' : 'link'),
+            child: Text(p.isLinked ? 'Обновить сейчас' : 'Привязать'),
+          ),
+        ],
+      ),
+    );
+    final link = url.text.trim();
+    url.dispose();
+    if (action == null || !context.mounted) return;
+    if (action == 'unlink') {
+      sync.unlink(p.id);
+      AppActions.toast(context, 'Плейлист больше не обновляется из ${p.sourceName}');
+      return;
+    }
+    AppActions.toast(context, 'Сверяю с оригиналом…');
+    try {
+      final msg = action == 'link' ? await sync.link(p.id, link) : await sync.sync(p.id);
+      if (context.mounted) AppActions.toast(context, msg);
+    } catch (e) {
+      if (context.mounted) {
+        AppActions.toast(context, e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
   }
 
   Future<void> _share(BuildContext context, Playlist p, List<Track> tracks) async {
@@ -460,6 +528,20 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final share = playlist != null
         ? iconAction('Поделиться ссылкой', Ic.ios_share, () => _share(context, playlist, all))
         : null;
+    // Обновление из оригинала (Spotify и др.).
+    final syncing = playlist != null && context.watch<PlaylistSync>().isSyncing(playlist.id);
+    final sync = playlist != null && !playlist.isFollowed
+        ? iconAction(
+            syncing
+                ? 'Обновляю из ${playlist.sourceName}…'
+                : playlist.isLinked
+                    ? 'Обновляется из ${playlist.sourceName}'
+                    : 'Обновлять из Spotify или другого сервиса',
+            playlist.isLinked ? Ic.cloud_sync_outlined : Ic.link,
+            syncing ? null : () => _sourceDialog(context, playlist),
+            color: playlist.isLinked ? scheme.primary : null,
+          )
+        : null;
     final settings = context.watch<SettingsStore>();
     final pinnedNav = playlist != null && settings.isPlaylistPinned(playlist.id);
     final pinNav = playlist != null
@@ -506,6 +588,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                 label: const Text('Поделиться'),
               ),
             download,
+            if (sync != null) sync,
             if (edit != null) edit,
             if (unfollow != null) unfollow,
             if (search != null) search,
@@ -523,6 +606,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             download,
             if (share != null) share,
             if (pinNav != null) pinNav,
+            if (sync != null) sync,
             if (edit != null) edit,
             if (unfollow != null) unfollow,
             const Spacer(),
@@ -541,6 +625,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                 download,
                 if (share != null) share,
             if (pinNav != null) pinNav,
+                if (sync != null) sync,
                 if (edit != null) edit,
                 if (unfollow != null) unfollow,
                 const Spacer(),
