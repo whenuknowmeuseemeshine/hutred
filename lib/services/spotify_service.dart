@@ -489,6 +489,9 @@ extension SpotifyImport on SpotifyService {
     final guestToken = j['props']?['pageProps']?['state']?['settings']?['session']?['accessToken'];
     String clean(String s) => s.replaceAll('\u00a0', ' ').replaceAll('\u2060', '').trim();
     final out = <({String artist, String title, int? durationMs})>[];
+    // Сколько строк отдал виджет (до отсева пустых): по ним видно, что он
+    // упёрся в свой предел в 100 треков.
+    var raw = 0;
     if (e['type'] == 'track') {
       final artists = (e['artists'] as List? ?? const [])
           .whereType<Map>()
@@ -502,6 +505,7 @@ extension SpotifyImport on SpotifyService {
       ));
     } else {
       for (final t in (e['trackList'] as List? ?? const []).whereType<Map>()) {
+        raw++;
         final title = clean('${t['title'] ?? ''}');
         if (title.isEmpty) continue;
         out.add((
@@ -515,13 +519,17 @@ extension SpotifyImport on SpotifyService {
     // гостевым токеном. Не вышло — список неполный, и мы об этом скажем.
     var partial = false;
     String? note;
-    if (m.group(1) == 'playlist' && out.length >= 100) {
+    if (m.group(1) == 'playlist' && raw >= 100) {
       partial = true;
       if (guestToken is String && guestToken.isNotEmpty) {
         try {
-          final more = await _playlistFrom(m.group(2)!, guestToken, offset: out.length);
+          final more = await _playlistFrom(m.group(2)!, guestToken, offset: raw);
           out.addAll(more);
-          partial = false;
+          if (more.isNotEmpty) {
+            partial = false;
+          } else {
+            note = 'Spotify не отдал треки дальше первых $raw';
+          }
         } catch (err) {
           note = '$err'.replaceFirst('Exception: ', '');
         }
@@ -542,21 +550,28 @@ extension SpotifyImport on SpotifyService {
       String playlistId, String token,
       {int offset = 0}) async {
     final out = <({String artist, String title, int? durationMs})>[];
-    Uri? next = Uri.https('api.spotify.com', '/v1/playlists/$playlistId/tracks', {
-      'offset': '$offset',
-      'limit': '100',
-      'fields': 'next,items(track(name,duration_ms,artists(name)))',
-    });
+    Uri page(String path) => Uri.https('api.spotify.com', '/v1/playlists/$playlistId/$path',
+        {'offset': '$offset', 'limit': '100'});
+    // Новый адрес (/items, с февраля 2026), и на всякий случай старый.
+    Uri? next = page('items');
+    var triedOld = false;
     while (next != null && out.length < 3000) {
       final res = await _client
           .get(next, headers: {'Authorization': 'Bearer $token'})
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
-        throw Exception('Spotify не отдал остальные треки (код ${res.statusCode})');
+        if (!triedOld && out.isEmpty && (res.statusCode == 403 || res.statusCode == 404)) {
+          triedOld = true;
+          next = page('tracks');
+          continue;
+        }
+        throw Exception(res.statusCode == 403
+            ? 'Spotify закрыл доступ к трекам этого плейлиста (код 403)'
+            : 'Spotify не отдал треки (код ${res.statusCode})');
       }
       final j = jsonDecode(utf8.decode(res.bodyBytes));
       for (final it in (j['items'] as List? ?? const []).whereType<Map>()) {
-        final t = it['track'];
+        final t = it['item'] ?? it['track'];
         if (t is! Map) continue;
         final name = t['name'] as String?;
         if (name == null || name.isEmpty) continue;
@@ -609,15 +624,18 @@ extension SpotifyImport on SpotifyService {
       if (t is Map) addTrack(t);
       return out;
     }
-    Uri? next = kind == 'playlist'
-        ? Uri.https('api.spotify.com', '/v1/playlists/$itemId/tracks', {'limit': '100'})
-        : Uri.https('api.spotify.com', '/v1/albums/$itemId/tracks', {'limit': '50'});
+    if (kind == 'playlist') {
+      // С февраля 2026 Spotify отдаёт треки плейлиста по /items (поле
+      // «item»); старый /tracks удалён.
+      out.addAll(await _playlistFrom(itemId, token ?? ''));
+      return out;
+    }
+    Uri? next = Uri.https('api.spotify.com', '/v1/albums/$itemId/tracks', {'limit': '50'});
     while (next != null && out.length < 2000) {
       final page = await get(next);
       if (page is! Map) break;
-      for (final it in (page['items'] as List? ?? const []).whereType<Map>()) {
-        final t = kind == 'playlist' ? it['track'] : it;
-        if (t is Map) addTrack(t);
+      for (final t in (page['items'] as List? ?? const []).whereType<Map>()) {
+        addTrack(t);
       }
       final n = page['next'] as String?;
       next = n == null ? null : Uri.parse(n);
