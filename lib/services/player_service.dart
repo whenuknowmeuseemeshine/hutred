@@ -34,6 +34,46 @@ class PlayerService extends ChangeNotifier {
   Future<Track?> Function(Track track)? resolveSpotify;
   PlaybackSources? playbackSources;
 
+  /// Ищет этот же трек в других местах (SoundCloud, другие загрузки
+  /// YouTube), когда его источник не играет. Задаётся в main.dart.
+  Future<List<Track>> Function(Track track)? findSubstitutes;
+
+  /// Нашлась замена — спросить пользователя (решение за ним).
+  void Function(Track original, List<Track> options)? onSubstitutesFound;
+
+  /// Кому уже предлагали замену в этот запуск.
+  final Set<String> _offeredSubs = {};
+
+  /// Трек не включился: сразу ищем замену в фоне и, если нашлась,
+  /// спрашиваем пользователя. Сами ничего не подменяем.
+  void _offerSubstitutes(Track t) {
+    final find = findSubstitutes, offer = onSubstitutesFound;
+    if (find == null || offer == null || isOffline?.call() == true) return;
+    if (t.source != TrackSource.youtube && t.source != TrackSource.soundcloud) return;
+    if (playbackSources?.isDeclined(t) == true) return;
+    if (!_offeredSubs.add('${t.source.name}:${t.uri}')) return;
+    unawaited(() async {
+      try {
+        final found = await find(t).timeout(const Duration(seconds: 20));
+        if (_disposed || found.isEmpty) return;
+        offer(t, found);
+      } catch (e) {
+        debugPrint('[Подмена] ${t.title}: $e');
+      }
+    }());
+  }
+
+  /// Пользователь выбрал замену: запоминаем и сразу включаем этот трек.
+  Future<void> useSubstitute(Track original, Track substitute) async {
+    playbackSources?.pin(original, substitute);
+    final i = _queue.indexWhere((q) => q.id == original.id);
+    if (i >= 0) return jumpTo(i);
+    await playTracks([original]);
+  }
+
+  /// «Оставить как есть» — больше не спрашиваем про этот трек.
+  void declineSubstitute(Track original) => playbackSources?.decline(original);
+
   /// Включён ли YouTube как запасной источник (для текста ошибки).
   bool Function() youtubeAllowed = () => true;
 
@@ -770,6 +810,7 @@ class PlayerService extends ChangeNotifier {
             '${elapsed.elapsedMilliseconds} ms (${e.runtimeType})');
         _stopWithError(p, _resumeAt ?? Duration.zero,
             'Не удалось включить «${t.title}»: ${_shortError(e)}');
+        if (!exactSource && resumeWith == null) _offerSubstitutes(t);
         _failedInRow++;
         // Как в Spotify: недоступный трек пропускаем и играем следующий.
         // Если поставили на паузу — остаёмся на этом треке.
