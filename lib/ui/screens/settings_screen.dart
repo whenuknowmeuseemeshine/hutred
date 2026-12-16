@@ -1721,9 +1721,13 @@ class _SpotifyKeysDialogState extends State<_SpotifyKeysDialog> {
       settings.setSpotifyKeys(id, secret);
       if (mounted) Navigator.pop(context);
     } catch (e) {
+      final msg = '$e'.replaceFirst('Exception: ', '');
       setState(() {
         _ok = false;
-        _status = 'Ключи не подошли. Проверь Client ID и Client Secret.';
+        // Настоящая причина: неверные ключи, Premium, сеть…
+        _status = e is TimeoutException || e is SocketException || msg.contains('Failed host lookup')
+            ? 'Не удалось связаться со Spotify: $msg'
+            : msg;
       });
     } finally {
       if (mounted) setState(() => _checking = false);

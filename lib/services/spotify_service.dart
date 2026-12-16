@@ -43,7 +43,25 @@ class SpotifyService {
       body: 'grant_type=client_credentials',
     ).timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) {
-      throw Exception('Spotify не принял ключи (код ${res.statusCode})');
+      // Показываем, что именно ответил Spotify: «неверные ключи» и, например,
+      // «нужен Premium у владельца приложения» — это разные вещи.
+      var why = '';
+      try {
+        final e = jsonDecode(utf8.decode(res.bodyBytes));
+        if (e is Map) {
+          final err = e['error'];
+          why = '${e['error_description'] ?? (err is Map ? err['message'] : err) ?? ''}';
+        }
+      } catch (_) {
+        why = utf8.decode(res.bodyBytes, allowMalformed: true);
+      }
+      why = why.trim();
+      if (why.length > 160) why = '${why.substring(0, 160)}…';
+      throw Exception(why.toLowerCase().contains('premium')
+          ? 'Spotify требует Premium у владельца приложения ($why)'
+          : res.statusCode == 400 || res.statusCode == 401
+              ? 'Spotify не принял Client ID или Client Secret${why.isEmpty ? '' : ' ($why)'}'
+              : 'Spotify ответил кодом ${res.statusCode}${why.isEmpty ? '' : ': $why'}');
     }
     final j = jsonDecode(res.body) as Map<String, dynamic>;
     _token = j['access_token'] as String?;
