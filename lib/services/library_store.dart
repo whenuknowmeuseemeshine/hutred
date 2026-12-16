@@ -134,11 +134,15 @@ class LibraryStore extends ChangeNotifier {
   /// Как в Spotify: добавленный трек сразу попадает в любимые.
   bool autoFavorite = true;
 
-  int addTracks(Iterable<Track> items) {
+  /// like — ставить ли ♥ новым трекам. По умолчанию — по настройке
+  /// «Добавленные треки сразу в любимые». Для плейлистов — false:
+  /// трек, добавленный в плейлист, не должен лайкаться сам.
+  int addTracks(Iterable<Track> items, {bool? like}) {
     final added = <Track>[];
+    final fav = like ?? autoFavorite;
     for (var t in items) {
       if (findBySource(t.source, t.uri) != null) continue;
-      if (autoFavorite && !t.favorite) t = t.copyWith(favorite: true);
+      if (fav && !t.favorite) t = t.copyWith(favorite: true);
       _tracks.add(t);
       _touch('track:${t.id}');
       added.add(t);

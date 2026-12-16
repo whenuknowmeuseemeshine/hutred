@@ -227,8 +227,10 @@ class TransferService extends ChangeNotifier {
     final u = url.toLowerCase();
     if (u.contains('spotify.com') || u.startsWith('spotify:')) {
       suggestedName = 'Из Spotify';
-      // Длинные плейлисты виджет показывает не целиком — с ключами берём через API.
-      if (settings.hasSpotifyKeys && u.contains('playlist')) {
+      // Виджет Spotify показывает только первые 100 треков, поэтому сначала
+      // берём весь плейлист через API: своими ключами, а без них — через
+      // сервер Hutred (нужен вход в аккаунт). Не вышло — тогда виджет.
+      if (u.contains('playlist')) {
         try {
           final list = await spotify.listFromUrl(
               id: settings.spotifyId, secret: settings.spotifySecret, url: url);
@@ -675,7 +677,9 @@ class TransferService extends ChangeNotifier {
       for (final i in items)
         if (i.found != null && i.selected) i.found!
     ];
-    final added = store.addTracks(picked);
+    // Перенос в плейлист — без ♥: это плейлист, а не «любимые».
+    final toPlaylist = playlistName != null && playlistName.trim().isNotEmpty;
+    final added = store.addTracks(picked, like: toPlaylist ? false : null);
     // id уже сохранённых треков (у дубликатов id из медиатеки).
     final ids = [
       for (final t in picked) (store.findBySource(t.source, t.uri) ?? t).id,

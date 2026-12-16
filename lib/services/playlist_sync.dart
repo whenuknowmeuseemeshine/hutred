@@ -144,7 +144,7 @@ class PlaylistSync extends ChangeNotifier {
             map[k] = '';
             continue;
           }
-          store.addTracks([found]);
+          store.addTracks([found], like: false);
           map[k] = (store.findBySource(found.source, found.uri) ?? found).id;
           added++;
         }
