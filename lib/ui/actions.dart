@@ -361,18 +361,18 @@ class AppActions {
   }
 
   /// Добавить трек в медиатеку, если его там ещё нет. Возвращает трек из медиатеки.
-  static Track ensureInLibrary(BuildContext context, Track t) {
+  /// like: false — без ♥ (например, когда трек кладут в плейлист).
+  static Track ensureInLibrary(BuildContext context, Track t, {bool? like}) {
     final store = context.read<LibraryStore>();
     final existing = store.findBySource(t.source, t.uri);
     if (existing != null) return existing;
-    store.addTracks([t]);
+    store.addTracks([t], like: like);
     return t;
   }
 
   static Future<void> addToPlaylistDialog(
       BuildContext context, Track track) async {
     final store = context.read<LibraryStore>();
-    final t = ensureInLibrary(context, track);
     final choice = await showDialog<String>(
       context: context,
       builder: (d) => SimpleDialog(
@@ -402,6 +402,8 @@ class AppActions {
       if (name == null || !context.mounted) return;
       pid = store.createPlaylist(name).id;
     }
+    // В медиатеку — только теперь (отменили — ничего не добавляем) и без ♥.
+    final t = ensureInLibrary(context, track, like: false);
     final n = store.addToPlaylist(pid, [t.id]);
     final p = store.playlistById(pid);
     toast(context,
