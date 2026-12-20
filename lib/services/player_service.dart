@@ -10,6 +10,7 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import '../models/track.dart';
 import 'playback_sources.dart';
 import 'soundcloud_source.dart';
+import 'audio_levels.dart';
 import 'youtube_source.dart';
 
 enum RepeatSetting { off, all, one }
@@ -394,6 +395,7 @@ class PlayerService extends ChangeNotifier {
       if (token != _loadToken || !playing) return;
       await incoming.setAudioSource(resolved.audio)
           .timeout(const Duration(seconds: 4));
+      _noteFile(resolved.audio);
       if (token != _loadToken || !playing) {
         return;
       }
@@ -489,6 +491,17 @@ class PlayerService extends ChangeNotifier {
   bool get playing => !_needsPlaybackRetry && (_intent ?? _player.playing);
   bool? _intent;
   double get volume => _userVolume;
+  /// Файл, который сейчас играет (для эквалайзера живого фона).
+  void _noteFile(AudioSource a) {
+    String? path;
+    if (a is UriAudioSource && a.uri.isScheme('file')) {
+      path = a.uri.toFilePath();
+    } else if (a is GrowingFileAudioSource) {
+      path = a.live.file.path;
+    }
+    unawaited(AudioLevels.use(path));
+  }
+
   Duration get position => _resumeAt ?? (_loading ? Duration.zero : _player.position);
   Duration? get duration => _loading || _needsPlaybackRetry
       ? current?.duration
@@ -745,6 +758,7 @@ class PlayerService extends ChangeNotifier {
               : const Duration(seconds: 12),
           onTimeout: () => throw Exception('плеер не смог открыть поток'),
         );
+        _noteFile(resolved.audio);
       } catch (_) {
         final source = resolved.online;
         if (token != _loadToken) return false;
@@ -754,6 +768,7 @@ class PlayerService extends ChangeNotifier {
           if (token != _loadToken) return false;
           resolved = (audio: AudioSource.file(file.path), online: source);
           await p.setAudioSource(resolved.audio).timeout(const Duration(seconds: 12));
+          _noteFile(resolved.audio);
         } else {
           if (source != null) playbackSources?.failed(selected, source);
           rethrow;

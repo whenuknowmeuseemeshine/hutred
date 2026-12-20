@@ -64,6 +64,20 @@ final navTabs = {
 
 class _HomeShellState extends State<HomeShell> {
   String? _tabId;
+  // Открытый из меню закреплённый плейлист: какой и на чьей вкладке.
+  String? _openPl;
+  Route<void>? _plRoute;
+  String? _plTab;
+
+  /// Закрыть плейлист, открытый из меню слева (переход на другую вкладку).
+  void _closePinned() {
+    final route = _plRoute;
+    final nav = _plTab == null ? null : _navKeys[_plTab!]?.currentState;
+    if (route != null && nav != null && route.isActive) nav.removeRoute(route);
+    _plRoute = null;
+    _plTab = null;
+    if (_openPl != null) setState(() => _openPl = null);
+  }
   final Map<String, GlobalKey<NavigatorState>> _navKeys = {
     for (final id in navTabs.keys) id: GlobalKey<NavigatorState>(),
   };
@@ -277,11 +291,30 @@ class _HomeShellState extends State<HomeShell> {
     ];
     void onSelect(String id) {
       if (id.startsWith('pl:')) {
-        _navKeys[_current]!.currentState?.push(MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(playlistId: id.substring(3))));
+        if (_openPl == id) return;
+        _closePinned();
+        final route = MaterialPageRoute<void>(
+            builder: (_) => PlaylistDetailScreen(playlistId: id.substring(3)));
+        _plRoute = route;
+        _plTab = _current;
+        setState(() => _openPl = id);
+        _navKeys[_current]!.currentState?.push(route);
+        // Закрыли кнопкой «назад» — снимаем подсветку в меню.
+        route.popped.then((_) {
+          if (mounted && identical(_plRoute, route)) {
+            _plRoute = null;
+            _plTab = null;
+            setState(() => _openPl = null);
+          }
+        });
         return;
       }
-      _select(order.indexOf(id));
+      // Любая вкладка закрывает открытый из меню плейлист.
+      final wasPinned = _openPl != null;
+      _closePinned();
+      final i = order.indexOf(id);
+      if (wasPinned && order[i] == _current) return;
+      _select(i);
     }
 
     if (wide) {
@@ -296,7 +329,7 @@ class _HomeShellState extends State<HomeShell> {
               removeTop: true,
               child: Row(
                 children: [
-                  GlassRail(items: items, selected: _current, onSelect: onSelect),
+                  GlassRail(items: items, selected: _openPl ?? _current, onSelect: onSelect),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -316,7 +349,7 @@ class _HomeShellState extends State<HomeShell> {
         return Scaffold(
           body: Column(
             children: [
-              SharpTopNav(items: items, selected: _current, onSelect: onSelect),
+              SharpTopNav(items: items, selected: _openPl ?? _current, onSelect: onSelect),
               Expanded(
                 child: MediaQuery.removePadding(
                     context: context, removeTop: true, child: body),
@@ -331,7 +364,7 @@ class _HomeShellState extends State<HomeShell> {
           children: [
             MonoSidebar(
               items: items,
-              selected: _current,
+              selected: _openPl ?? _current,
               onSelect: onSelect,
               compact: !extended,
             ),
@@ -364,7 +397,7 @@ class _HomeShellState extends State<HomeShell> {
           for (final i in items)
             if (i.id != 'playlists' && i.id != 'transfer' && !i.id.startsWith('pl:')) i
         ],
-        selected: _current,
+        selected: _openPl ?? _current,
         onSelect: onSelect,
       ),
     );
