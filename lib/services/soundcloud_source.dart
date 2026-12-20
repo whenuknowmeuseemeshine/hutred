@@ -71,6 +71,14 @@ class SoundcloudSource {
         throw Exception('SoundCloud: не удалось получить ключ клиента');
       } catch (e) {
         _clientIdFuture = null;
+        // Вместо soundcloud.com пришла заглушка (блокировка без ошибки сети) —
+        // пробуем ещё раз через посредника.
+        final home = Uri.https('soundcloud.com', '/');
+        if (HutredRelay.available && !HutredRelay.via(home)) {
+          debugPrint('[SoundCloud] ключ напрямую не получен — пробую через посредника');
+          HutredRelay.markBlocked(home);
+          return _getClientId(refresh: true);
+        }
         rethrow;
       }
     }();

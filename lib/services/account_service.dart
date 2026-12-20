@@ -229,6 +229,7 @@ class AccountService extends ChangeNotifier {
     final r = _config['relay'];
     final u = r is Map ? '${r['url'] ?? ''}'.trim() : '';
     HutredRelay.url = u.isEmpty ? null : u;
+    if (u.isNotEmpty) unawaited(HutredRelay.detectRegion());
   }
 
   static final _usernameRe = RegExp(r'^[A-Za-z0-9_.]{3,24}$');
