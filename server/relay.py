@@ -5,8 +5,13 @@
 адрес — только с музыкальных сервисов из списка ниже. Ответ отдаётся
 потоком, с поддержкой перемотки (Range).
 """
+import asyncio
+import glob
 import hashlib
 import os
+import re
+import shutil
+import tempfile
 import time
 from urllib.parse import urlsplit
 
@@ -116,6 +121,109 @@ async def relay(req: web.Request) -> web.StreamResponse:
         return resp
 
 
+# ---------------------------------------------------------------- YouTube
+# GET /yt?id=<11 символов> — сервер сам достаёт звук через yt-dlp (с PO-токенами
+# от bgutil и выходом через VLESS), кладёт в кэш на HDD и отдаёт файлом
+# с перемоткой (Range). Для тех, у кого YouTube в приложении не отдаёт видео.
+YT_CACHE = os.environ.get("YT_CACHE", "/srv/hutred/cache/yt")
+YT_CACHE_GB = float(os.environ.get("YT_CACHE_GB", "50"))
+POT_URL = os.environ.get("POT_URL", "http://127.0.0.1:4416")
+YT_COOKIES = os.environ.get("YT_COOKIES", "/etc/hutred/yt-cookies.txt")
+YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_yt_locks: dict[str, asyncio.Lock] = {}
+_yt_slots = asyncio.Semaphore(int(os.environ.get("YT_PARALLEL", "3")))
+TYPES = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "audio/ogg",
+         "mp3": "audio/mpeg"}
+
+
+def _yt_cached(vid: str) -> str | None:
+    for p in glob.glob(os.path.join(YT_CACHE, f"{vid}.*")):
+        if not p.endswith((".part", ".ytdl", ".tmp")):
+            return p
+    return None
+
+
+def _yt_download(vid: str) -> str:
+    import yt_dlp  # только в venv домашнего сервера
+
+    os.makedirs(YT_CACHE, exist_ok=True)
+
+    opts = {
+        "format": "bestaudio[ext=m4a]/bestaudio[acodec^=opus]/bestaudio",
+        "outtmpl": os.path.join(YT_CACHE, "%(id)s.%(ext)s"),
+        "quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True,
+        "retries": 3, "socket_timeout": 20,
+        "extractor_args": {"youtubepot-bgutilhttp": {"base_url": [POT_URL]}},
+    }
+    proxy = os.environ.get("HTTPS_PROXY")
+    if proxy:
+        opts["proxy"] = proxy
+    cookies = None
+    if os.path.exists(YT_COOKIES):
+        # yt-dlp дописывает cookies в файл — работаем с копией.
+        fd, cookies = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)
+        shutil.copyfile(YT_COOKIES, cookies)
+        opts["cookiefile"] = cookies
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
+    finally:
+        if cookies:
+            os.unlink(cookies)
+    path = _yt_cached(vid)
+    if not path:
+        raise RuntimeError("yt-dlp ничего не скачал")
+    _yt_trim()
+    return path
+
+
+def _yt_trim() -> None:
+    """Кэш больше лимита — удаляем давно не слушанное."""
+    files = [(os.stat(p), p) for p in glob.glob(os.path.join(YT_CACHE, "*")) if os.path.isfile(p)]
+    total = sum(st.st_size for st, _ in files)
+    limit = YT_CACHE_GB * 1e9
+    for st, p in sorted(files, key=lambda f: f[0].st_mtime):
+        if total <= limit:
+            break
+        try:
+            os.unlink(p)
+            total -= st.st_size
+        except OSError:
+            pass
+
+
+async def youtube(req: web.Request) -> web.StreamResponse:
+    vid = req.query.get("id", "")
+    if not YT_ID.match(vid):
+        return web.Response(status=400, text="bad id")
+    token = req.headers.get("x-hutred-user") or req.query.get("t")
+    key = req.headers.get("apikey") or req.query.get("k")
+    if not await check_user(req.app, token, key):
+        stats["denied"] += 1
+        return web.Response(status=401, text="sign in to Hutred")
+    stats["yt"] = stats.get("yt", 0) + 1
+    path = _yt_cached(vid)
+    if not path:
+        lock = _yt_locks.setdefault(vid, asyncio.Lock())
+        async with lock:
+            path = _yt_cached(vid)
+            if not path:
+                try:
+                    async with _yt_slots:
+                        path = await asyncio.wait_for(asyncio.to_thread(_yt_download, vid), 180)
+                except Exception as e:
+                    stats["yt_failed"] = stats.get("yt_failed", 0) + 1
+                    msg = str(e).replace("\n", " ")[-300:] or type(e).__name__
+                    return web.Response(status=502, text=f"youtube: {msg}")
+                finally:
+                    _yt_locks.pop(vid, None)
+    os.utime(path)  # для очистки кэша: слушали недавно
+    ext = path.rsplit(".", 1)[-1]
+    return web.FileResponse(path, headers={"Content-Type": TYPES.get(ext, "application/octet-stream"),
+                                           "Cache-Control": "private, max-age=86400"})
+
+
 async def health(_: web.Request) -> web.Response:
     up = int(time.time() - stats["started"])
     return web.json_response({
@@ -125,6 +233,8 @@ async def health(_: web.Request) -> web.Response:
         "gb_sent": round(stats["bytes"] / 1e9, 3),
         "users_seen": len(stats["users"]),
         "denied": stats["denied"],
+        "yt": stats.get("yt", 0),
+        "yt_failed": stats.get("yt_failed", 0),
     })
 
 
@@ -147,6 +257,7 @@ def main() -> None:
     app.on_cleanup.append(on_stop)
     app.router.add_route("*", "/r", relay)
     app.router.add_get("/health", health)
+    app.router.add_get("/yt", youtube)
     web.run_app(app, host="127.0.0.1", port=8080, access_log=None)
 
 

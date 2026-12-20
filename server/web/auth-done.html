@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hutred</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #0b0b0d; color: #f2f0f5;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { width: min(420px, 100% - 40px); text-align: center; }
+  img { width: 84px; height: 84px; border-radius: 22px; }
+  h1 { font-size: 26px; margin: 22px 0 8px; letter-spacing: -0.02em; }
+  p { color: #a7a3ad; margin: 0 0 24px; }
+  .mark { width: 56px; height: 56px; border-radius: 50%; margin: 18px auto 0;
+          display: grid; place-items: center; font-size: 28px; }
+  .ok { background: rgba(142, 92, 245, .18); color: #b99bff; }
+  .bad { background: rgba(255, 99, 99, .15); color: #ff8a8a; }
+  input {
+    width: 100%; padding: 14px 16px; margin: 0 0 10px; border-radius: 12px;
+    border: 1px solid #2a2930; background: #141318; color: inherit; font: inherit;
+  }
+  input:focus { outline: none; border-color: #8e5cf5; }
+  button, a.btn {
+    display: block; width: 100%; padding: 14px; border: 0; border-radius: 999px;
+    background: #f2f0f5; color: #0b0b0d; font: 600 16px/1.2 inherit; cursor: pointer;
+    text-decoration: none; margin-top: 6px;
+  }
+  a.btn.ghost { background: transparent; color: #f2f0f5; border: 1px solid #2a2930; }
+  button:disabled { opacity: .5; cursor: default; }
+  .err { color: #ff8a8a; min-height: 1.5em; font-size: 14px; margin: 4px 0 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/storage/v1/object/public/releases/discord/logo.png" alt="" onerror="this.hidden=true">
+
+  <section id="confirmed" hidden>
+    <div class="mark ok">✓</div>
+    <h1>Почта подтверждена!</h1>
+    <p>Возвращайся в Hutred и входи со своей почтой или логином.</p>
+    <a class="btn" id="open">Открыть Hutred</a>
+  </section>
+
+  <section id="recovery" hidden>
+    <h1>Новый пароль</h1>
+    <p>Придумай пароль для входа в Hutred — минимум 6 символов.</p>
+    <form id="form">
+      <input id="pw1" type="password" autocomplete="new-password" placeholder="Новый пароль" required minlength="6">
+      <input id="pw2" type="password" autocomplete="new-password" placeholder="Ещё раз" required minlength="6">
+      <div class="err" id="err"></div>
+      <button id="save">Сохранить</button>
+    </form>
+  </section>
+
+  <section id="saved" hidden>
+    <div class="mark ok">✓</div>
+    <h1>Пароль обновлён</h1>
+    <p>Теперь входи в Hutred с новым паролем.</p>
+    <a class="btn" href="hutred://auth">Открыть Hutred</a>
+  </section>
+
+  <section id="failed" hidden>
+    <div class="mark bad">!</div>
+    <h1>Ссылка не сработала</h1>
+    <p id="why">Она устарела или уже использована. Запроси новое письмо в приложении.</p>
+    <a class="btn ghost" href="hutred://auth">Открыть Hutred</a>
+  </section>
+
+  <section id="idle" hidden>
+    <h1>Hutred</h1>
+    <p>Эта страница открывается по ссылке из письма.</p>
+  </section>
+</main>
+<script>
+  const ANON = "__ANON_KEY__";
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  const get = (k) => hash.get(k) || query.get(k);
+  const show = (id) => document.getElementById(id).hidden = false;
+  const type = get("type");
+  const token = hash.get("access_token");
+  const error = get("error_description") || get("error");
+
+  // Токены не оставляем в адресной строке и истории.
+  if (location.hash || location.search) history.replaceState(null, "", location.pathname);
+
+  if (error) {
+    if (/expired|invalid/i.test(error)) {
+      document.getElementById("why").textContent =
+        "Ссылка устарела или уже использована. Запроси новое письмо в приложении.";
+    }
+    show("failed");
+  } else if (type === "recovery" && token) {
+    show("recovery");
+    const form = document.getElementById("form");
+    const err = document.getElementById("err");
+    const btn = document.getElementById("save");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const a = document.getElementById("pw1").value;
+      const b = document.getElementById("pw2").value;
+      err.textContent = "";
+      if (a.length < 6) { err.textContent = "Минимум 6 символов"; return; }
+      if (a !== b) { err.textContent = "Пароли не совпадают"; return; }
+      btn.disabled = true;
+      try {
+        const r = await fetch("/auth/v1/user", {
+          method: "PUT",
+          headers: { "apikey": ANON, "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ password: a }),
+        });
+        if (r.ok) {
+          document.getElementById("recovery").hidden = true;
+          show("saved");
+          return;
+        }
+        const j = await r.json().catch(() => ({}));
+        const m = j.msg || j.message || j.error_description || "";
+        err.textContent = /same|different/i.test(m) ? "Новый пароль совпадает со старым"
+          : /weak|short|least/i.test(m) ? "Пароль слишком простой"
+          : r.status === 401 ? "Ссылка устарела — запроси новое письмо"
+          : "Не получилось сохранить" + (m ? ": " + m : "");
+      } catch (_) {
+        err.textContent = "Нет связи с сервером — попробуй ещё раз";
+      }
+      btn.disabled = false;
+    });
+  } else if (token || type) {
+    // Подтверждение почты (signup, смена почты, приглашение).
+    document.getElementById("open").href = "hutred://auth" + (token ? "#" + hash.toString() : "");
+    show("confirmed");
+  } else {
+    show("idle");
+  }
+</script>
+</body>
+</html>

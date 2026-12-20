@@ -26,23 +26,8 @@ if [ -s "$CONF/vless.url" ] && command -v xray >/dev/null; then
   python3 /opt/hutred/vless2xray.py "$CONF/vless.url" /usr/local/etc/xray/config.json
   systemctl restart xray
   ufw allow from 172.16.0.0/12 to any port 10810 proto tcp comment 'xray for docker' >/dev/null
-  cat > "$SB/docker-compose.hutred.yml" <<'YML'
-# Hutred: функции ходят в интернет через VLESS (xray на этом сервере).
-services:
-  functions:
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    environment:
-      HTTP_PROXY: http://host.docker.internal:10810
-      HTTPS_PROXY: http://host.docker.internal:10810
-      NO_PROXY: api-gw,kong,envoy,db,auth,rest,storage,realtime,meta,studio,imgproxy,supavisor,localhost,127.0.0.1
-YML
-  CF=$(grep '^COMPOSE_FILE=' "$SB/.env" | cut -d= -f2- || true)
-  [ -n "$CF" ] || CF=docker-compose.yml
-  case ":$CF:" in *:docker-compose.hutred.yml:*) ;; *)
-    sed -i '/^COMPOSE_FILE=/d' "$SB/.env"
-    echo "COMPOSE_FILE=$CF:docker-compose.hutred.yml" >> "$SB/.env" ;;
-  esac
+  curl -fsSL "$REPO/tools/compose-override.sh" -o /opt/hutred/compose-override.sh
+  bash /opt/hutred/compose-override.sh
   (cd "$SB" && docker compose up -d functions >/dev/null)
   sleep 4
   ANON=$(grep '^ANON_KEY=' "$SB/.env" | cut -d= -f2-)
