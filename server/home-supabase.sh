@@ -132,23 +132,8 @@ docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 # ---------------------------------------------------------------- 5. Адрес
 step "5/6 HTTPS: https://$DOMAIN (Supabase + посредник)"
 echo "http://127.0.0.1:8000" > "$CONF/supabase_url"
-cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
-	handle /r {
-		reverse_proxy 127.0.0.1:8080 {
-			flush_interval -1
-		}
-	}
-	handle /health {
-		reverse_proxy 127.0.0.1:8080
-	}
-	handle {
-		reverse_proxy 127.0.0.1:8000
-	}
-}
-CADDY
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Ошибка в Caddyfile"
-systemctl reload caddy || systemctl restart caddy
+curl -fsSL https://raw.githubusercontent.com/whenuknowmeuseemeshine/hutred/main/server/tools/write-caddy.sh -o $BASE/write-caddy.sh
+bash $BASE/write-caddy.sh || die "Ошибка в Caddyfile"
 # Посредник проверяет вход пользователей уже в своём Supabase.
 if [ -f /etc/systemd/system/hutred-relay.service ]; then
   sed -i "s#^Environment=SUPABASE_URL=.*#Environment=SUPABASE_URL=http://127.0.0.1:8000#" /etc/systemd/system/hutred-relay.service

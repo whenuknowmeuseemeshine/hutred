@@ -95,6 +95,13 @@ curl -fsSL "$REPO/relay.py" -o /tmp/relay.py
 python3 -c "import ast;ast.parse(open('/tmp/relay.py').read())"
 install -m 644 /tmp/relay.py "$DIR/relay.py"
 
+# Если поставлен yt-dlp (home-ytdlp.sh) — запускаем из его venv от пользователя hutred.
+if [ -x $DIR/venv/bin/python ] && id hutred >/dev/null 2>&1; then
+  PY=$DIR/venv/bin/python; RUNAS="User=hutred
+Group=hutred"
+else
+  PY=/usr/bin/python3; RUNAS="DynamicUser=yes"
+fi
 cat > /etc/systemd/system/hutred-relay.service <<UNIT
 [Unit]
 Description=Hutred relay
@@ -104,10 +111,12 @@ Wants=network-online.target
 [Service]
 Environment=SUPABASE_URL=$SUPABASE_URL
 $PROXY_ENV
-ExecStart=/usr/bin/python3 $DIR/relay.py
+Environment=NO_PROXY=127.0.0.1,localhost,::1
+Environment=YT_CACHE=/srv/hutred/cache/yt
+ExecStart=$PY $DIR/relay.py
 Restart=always
 RestartSec=3
-DynamicUser=yes
+$RUNAS
 
 [Install]
 WantedBy=multi-user.target
@@ -132,35 +141,9 @@ curl -fs -m 5 http://127.0.0.1:8080/health >/dev/null && echo "Посредни�
 
 # ---------------------------------------------------------------- 5. HTTPS
 step "5/5 HTTPS (сертификат Let's Encrypt)"
-if [ -f /opt/hutred/supabase/.env ]; then
-  # Свой Supabase: /r и /health — посредник, остальное — Supabase.
-  cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
-	handle /r {
-		reverse_proxy 127.0.0.1:8080 {
-			flush_interval -1
-		}
-	}
-	handle /health {
-		reverse_proxy 127.0.0.1:8080
-	}
-	handle {
-		reverse_proxy 127.0.0.1:8000
-	}
-}
-CADDY
-else
-  cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
-	reverse_proxy 127.0.0.1:8080 {
-		flush_interval -1
-	}
-}
-CADDY
-fi
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Ошибка в Caddyfile"
+curl -fsSL "$REPO/tools/write-caddy.sh" -o "$DIR/write-caddy.sh"
+bash "$DIR/write-caddy.sh" || die "Ошибка в Caddyfile"
 systemctl enable -q caddy
-systemctl restart caddy
 
 echo "Получаю сертификат (до 2 минут)…"
 OK=""
