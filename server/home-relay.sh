@@ -57,6 +57,9 @@ LINK=$(printf '%s' "$LINK" | tr -d '\r\n\t ')
 if [ -n "$LINK" ]; then
   case "$LINK" in vless://*) ;; *) die "Это не vless://-ссылка — ничего не поменял";; esac
   umask 077; printf '%s\n' "$LINK" > "$CONF/vless.url"; umask 022
+  echo "Ключ получен: сервер ${LINK#*@}" | sed -E 's/\?.*$//'
+elif [ -s "$CONF/vless.url" ]; then
+  echo "Оставляю сохранённый ключ: сервер $(sed -E 's/^[^@]*@//; s/\?.*$//' "$CONF/vless.url")"
 fi
 
 if [ -s "$CONF/vless.url" ]; then
