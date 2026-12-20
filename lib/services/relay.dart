@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -54,6 +55,37 @@ class HutredRelay {
 
   static bool via(Uri u) =>
       available && _relayable(u.host) && (mode() == 'always' || _blocked.contains(_group(u.host)));
+
+  /// Страна, из которой пользователь сейчас выходит в интернет (по IP;
+  /// с VPN — страна VPN). null — не узнали.
+  static String? country;
+  static Future<void>? _region;
+
+  /// Раз за запуск: если пользователь выходит из России, музыкальные сервисы
+  /// сразу идут через посредника — без ожидания, пока прямой запрос отвалится.
+  /// С VPN в другую страну — напрямую, как обычно (и с запасным путём).
+  static Future<void> detectRegion() => _region ??= () async {
+        try {
+          final r = await http
+              .get(Uri.https('api.country.is', '/'))
+              .timeout(const Duration(seconds: 5));
+          final j = jsonDecode(r.body);
+          if (j is Map && j['country'] is String) country = j['country'] as String;
+        } catch (_) {}
+        if (country == null) {
+          try {
+            final r = await http
+                .get(Uri.https('ipinfo.io', '/country'))
+                .timeout(const Duration(seconds: 5));
+            final c = r.body.trim();
+            if (r.statusCode == 200 && c.length == 2) country = c;
+          } catch (_) {}
+        }
+        debugPrint('[Посредник] страна выхода: ${country ?? 'не узнал'}');
+        if (country == 'RU') {
+          _blocked.addAll(const ['youtube', 'soundcloud', 'spotify']);
+        }
+      }();
 
   static void markBlocked(Uri u) {
     if (_blocked.add(_group(u.host))) {

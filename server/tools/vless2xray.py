@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Превращает ссылку vless://... в конфиг Xray с локальным входом.
 
-Вход: HTTP-прокси на 127.0.0.1:10809 (им пользуется посредник Hutred).
+Вход: HTTP-прокси на 127.0.0.1:10809 (посредник Hutred) и :10810 (контейнеры Docker).
 Выход: VLESS-сервер из ссылки. Запуск: vless2xray.py <файл со ссылкой> <config.json>
 """
 import json
@@ -54,8 +54,14 @@ def build(link: str) -> dict:
 
     return {
         "log": {"loglevel": "warning"},
-        "inbounds": [{"tag": "hutred", "listen": "127.0.0.1", "port": 10809,
-                      "protocol": "http", "settings": {}}],
+        "inbounds": [
+            {"tag": "hutred", "listen": "127.0.0.1", "port": 10809,
+             "protocol": "http", "settings": {}},
+            # Для контейнеров (функции Supabase). Снаружи порт закрыт ufw,
+            # открыт только для сетей Docker (172.16.0.0/12).
+            {"tag": "docker", "listen": "0.0.0.0", "port": 10810,
+             "protocol": "http", "settings": {}},
+        ],
         "outbounds": [
             {"tag": "vless", "protocol": "vless", "streamSettings": stream,
              "settings": {"vnext": [{"address": u.hostname, "port": u.port or 443,
