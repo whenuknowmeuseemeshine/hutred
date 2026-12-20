@@ -23,7 +23,8 @@ TZ_NAME="Europe/Saratov"
 say()  { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*"; }
 die()  { printf '\033[1;31mXX  %s\033[0m\n' "$*"; exit 1; }
-ask()  { local a; read -r -p "$1 " a </dev/tty; printf '%s' "$a"; }
+# Ответ без пробелов и невидимых символов (терминал Windows может добавить \r).
+ask()  { local a; read -r -p "$1 " a </dev/tty; printf '%s' "$a" | tr -d '\r\n\t '; }
 
 [ "$(id -u)" -eq 0 ] || die "Запусти так: sudo bash $0"
 USER_NAME="${SUDO_USER:-}"
@@ -90,7 +91,11 @@ else
   warn "Диск $DEV будет ПОЛНОСТЬЮ СТЁРТ и отформатирован под Hutred."
   warn "Система стоит на /dev/$SYS_DISK — её это не касается."
   CONFIRM=$(ask "Чтобы продолжить, впиши имя диска ($CANDIDATE):")
-  [ "$CONFIRM" = "$CANDIDATE" ] || die "Отменено — диск не тронут."
+  CONFIRM="${CONFIRM#/dev/}"
+  CONFIRM="$(printf '%s' "$CONFIRM" | tr '[:upper:]' '[:lower:]')"
+  if [ "$CONFIRM" != "$CANDIDATE" ]; then
+    die "Отменено — диск не тронут. Получено: '$(printf '%s' "$CONFIRM" | od -An -c | tr -s ' ')', нужно: '$CANDIDATE'"
+  fi
   # На случай, если диск где-то подключён.
   umount "${DEV}"?* 2>/dev/null || true
   wipefs -a "$DEV"
