@@ -264,11 +264,15 @@ class SoundcloudSource {
       if (hasArtist) artist,
     };
     final scored = <String, (double, Track)>{};
+    Object? failure;
+    var answered = 0;
     for (final q in queries) {
       List<Track> found;
       try {
         found = await search(q, limit: q == artist ? 40 : 10);
-      } catch (_) {
+        answered++;
+      } catch (e) {
+        failure = e;
         continue;
       }
       for (final t in found) {
@@ -287,6 +291,8 @@ class SoundcloudSource {
       // Нашли уверенное совпадение — дальше не ищем.
       if (scored.values.any((e) => e.$1 >= 2.8)) break;
     }
+    // Ни один запрос не прошёл — это не «трека нет», а нет связи.
+    if (answered == 0 && failure != null) throw failure;
     final list = scored.values.toList()..sort((a, b) => b.$1.compareTo(a.$1));
     return [for (final e in list) e.$2];
   }
@@ -369,6 +375,10 @@ class SoundcloudSource {
     final viaYtDlp = await YtDlp.download(
         'https://api.soundcloud.com/tracks/$trackId', dir, trackId);
     if (viaYtDlp != null) return viaYtDlp;
+    // Последний шанс — сервер Hutred (yt-dlp с зарубежным выходом).
+    final viaServer = await HutredRelay.fetchMedia(
+        'sc', trackId, (ext) => '${dir.path}${Platform.pathSeparator}$trackId.$ext');
+    if (viaServer != null) return viaServer;
     throw lastError ?? Exception('SoundCloud не отдал звук этого трека');
   }
 

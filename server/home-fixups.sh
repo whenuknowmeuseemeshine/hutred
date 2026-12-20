@@ -20,7 +20,7 @@ die()  { printf '\033[1;31mXX  %s\033[0m\n' "$*"; exit 1; }
 DOMAIN=$(cat "$CONF/domain")
 NEW_URL="https://$DOMAIN"
 
-step "1/2 Функции Supabase — через VLESS"
+step "1/3 Функции Supabase — через VLESS"
 if [ -s "$CONF/vless.url" ] && command -v xray >/dev/null; then
   curl -fsSL "$REPO/tools/vless2xray.py" -o /opt/hutred/vless2xray.py
   python3 /opt/hutred/vless2xray.py "$CONF/vless.url" /usr/local/etc/xray/config.json
@@ -39,7 +39,7 @@ else
   warn "VLESS не настроен — пропускаю (sudo bash home-relay.sh)"
 fi
 
-step "2/2 Ссылки в базе: $OLD_URL → $NEW_URL"
+step "2/3 Ссылки в базе: $OLD_URL → $NEW_URL"
 PW=$(grep '^POSTGRES_PASSWORD=' "$SB/.env" | cut -d= -f2-)
 docker exec -i -e PGPASSWORD="$PW" supabase-db psql -h localhost -U supabase_admin -d postgres -q -v ON_ERROR_STOP=1 <<SQL
 set session_replication_role = replica;
@@ -63,6 +63,20 @@ begin
   raise notice 'Всего исправлено: %', total;
 end \$\$;
 SQL
+
+step "3/3 Файлы до 200 МБ в хранилище"
+curl -fsSL "$REPO/tools/compose-override.sh" -o /opt/hutred/compose-override.sh
+bash /opt/hutred/compose-override.sh
+(cd "$SB" && docker compose up -d storage >/dev/null)
+docker exec -i -e PGPASSWORD="$PW" supabase-db psql -h localhost -U supabase_admin -d postgres -q \
+  -c "update storage.buckets set file_size_limit = 209715200 where id = 'tracks';"
+echo "Лимит загрузки: 200 МБ ✓"
+
+# Посредник и Caddy — свежие (YouTube и SoundCloud через сервер).
+curl -fsSL "$REPO/relay.py" -o /tmp/relay.py && python3 -c "import ast;ast.parse(open('/tmp/relay.py').read())" \
+  && install -m 644 /tmp/relay.py /opt/hutred/relay.py && systemctl restart hutred-relay
+curl -fsSL "$REPO/tools/write-caddy.sh" -o /opt/hutred/write-caddy.sh && bash /opt/hutred/write-caddy.sh
+echo "Посредник обновлён ✓"
 
 step "Готово!"
 echo "Файлы из старого облака (аватарки, обложки) не переносились — их нужно загрузить заново."

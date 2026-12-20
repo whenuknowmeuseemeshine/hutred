@@ -204,6 +204,12 @@ class _LookSections extends StatelessWidget {
               onTap: () => pickColor('Свой цвет фона', s.customBgColor, (c) => s.customBgColor = c)),
         ]),
       ),
+      if (s.style == 'mono')
+        divided(SkRow(
+          title: 'Живой фон',
+          sub: 'Как на сайте Hutred: плывущий свет и эквалайзер, который двигается под музыку',
+          trailing: SkToggle(value: s.monoLive, onChanged: (v) => s.monoLive = v),
+        )),
       divided(Row(children: [
         if (wide)
           SizedBox(
@@ -1670,7 +1676,13 @@ class _HostCheckCardState extends State<_HostCheckCard> {
           sub: s.youtubeAuto
               ? 'В поиске и когда трека нет на SoundCloud. Грузятся дольше'
               : 'Выключено: только SoundCloud — быстрее. Треки с YouTube из медиатеки играют',
-          trailing: SkToggle(value: s.youtubeAuto, onChanged: (v) => s.youtubeAuto = v),
+          trailing: SkToggle(
+              value: s.youtubeAuto,
+              onChanged: (v) {
+                s.youtubeAuto = v;
+                // Админ: выбор сразу уходит всем пользователям.
+                unawaited(context.read<AccountService>().shareAdminKeys());
+              }),
         ),
         Container(
           padding: const EdgeInsets.all(12),

@@ -87,6 +87,69 @@ class HutredRelay {
         }
       }();
 
+  /// Звук этого сервиса лучше сразу просить у сервера: пользователь в России
+  /// или сервис уже не открылся напрямую в этот запуск.
+  static bool preferServer(String group) =>
+      available && (mode() == 'always' || country == 'RU' || _blocked.contains(group));
+
+  /// Последняя ошибка сервера при скачивании звука (для сообщения пользователю).
+  static String? lastMediaError;
+
+  /// Сервер сам скачивает звук (yt-dlp) и отдаёт файлом: kind — 'yt' (id видео
+  /// YouTube) или 'sc' (id трека SoundCloud). Файл кладём по пути pathFor(ext).
+  /// null — сервера нет или он не смог.
+  static Future<File?> fetchMedia(String kind, String id, String Function(String ext) pathFor) async {
+    if (!available) return null;
+    final uri = Uri.parse('${url!.replaceAll(RegExp(r'/+$'), '')}/$kind')
+        .replace(queryParameters: {'id': id});
+    final client = http.Client();
+    File? tmp;
+    try {
+      final req = http.Request('GET', uri)..headers.addAll(headers(const {}));
+      // Первый раз сервер качает сам — до пары минут; дальше — из его кэша.
+      final res = await client.send(req).timeout(const Duration(seconds: 200));
+      if (res.statusCode != 200) {
+        final body = await res.stream.bytesToString().catchError((_) => '');
+        lastMediaError = res.statusCode == 401
+            ? 'сервер не пустил — войди в аккаунт Hutred заново'
+            : 'сервер: ${body.isEmpty ? 'код ${res.statusCode}' : body}';
+        debugPrint('[Посредник] $kind $id: $lastMediaError');
+        return null;
+      }
+      final type = res.headers['content-type'] ?? '';
+      final ext = type.contains('webm')
+          ? 'webm'
+          : type.contains('ogg')
+              ? 'opus'
+              : type.contains('mpeg')
+                  ? 'mp3'
+                  : 'm4a';
+      final target = File(pathFor(ext));
+      tmp = File('${target.path}.server');
+      final sink = tmp.openWrite();
+      try {
+        await res.stream.timeout(const Duration(seconds: 60)).pipe(sink);
+      } finally {
+        await sink.close().catchError((_) {});
+      }
+      if (await tmp.length() < 1024) throw Exception('пустой файл');
+      final done = await tmp.rename(target.path);
+      used++;
+      lastMediaError = null;
+      debugPrint('[Посредник] $kind $id: звук с сервера (${await done.length()} байт)');
+      return done;
+    } catch (e) {
+      lastMediaError = 'сервер: $e';
+      debugPrint('[Посредник] $kind $id: $e');
+      try {
+        if (tmp != null && await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   static void markBlocked(Uri u) {
     if (_blocked.add(_group(u.host))) {
       debugPrint('[Посредник] ${u.host} напрямую не открывается — дальше через сервер');

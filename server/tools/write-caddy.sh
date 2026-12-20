@@ -11,7 +11,7 @@ if [ -f /opt/hutred/supabase/.env ]; then REST="127.0.0.1:8000"; else REST="127.
   echo "$DOMAIN {"
   cat <<C
 	# Посредник Hutred: сервисы для тех, у кого они заблокированы.
-	@relay path /r /yt
+	@relay path /r /yt /sc
 	handle @relay {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1

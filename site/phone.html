@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://izkllkqilyspwxthssdc.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://hutred.netcraze.link; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hutred на телефоне — установка</title>
@@ -112,7 +112,7 @@ kbd{font:600 13px Inter,sans-serif;background:#262626;border-radius:6px;padding:
 </div>
 <script>
 const src = document.getElementById('src');
-const url = 'https://izkllkqilyspwxthssdc.supabase.co/storage/v1/object/public/releases/sidestore.json';
+const url = 'https://hutred.netcraze.link/storage/v1/object/public/releases/sidestore.json';
 src.textContent = url;
 src.onclick = () => { navigator.clipboard?.writeText(url); src.textContent = 'Скопировано ✓'; setTimeout(() => src.textContent = url, 1500); };
 </script>

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +10,7 @@ import '../config.dart';
 import '../services/account_service.dart';
 import '../services/dpi_bypass.dart';
 import '../services/library_store.dart';
+import '../services/relay.dart';
 import '../services/settings_store.dart';
 import '../services/soundcloud_source.dart';
 import '../services/spotify_service.dart';
@@ -57,7 +60,38 @@ class _NetCheckDialogState extends State<_NetCheckDialog> {
 
     _checks = [
       if (HutredConfig.cloudEnabled)
-        _Check('Облако Hutred', () => reach(HutredConfig.supabaseUrl)),
+        _Check('Сервер Hutred — аккаунты', () => reach('${HutredConfig.supabaseUrl}/auth/v1/health')),
+      _Check('Страна выхода в интернет', () async {
+        await HutredRelay.detectRegion().timeout(const Duration(seconds: 12));
+        final c = HutredRelay.country;
+        if (c == null) throw Exception('не узнал');
+        return c == 'RU'
+            ? 'Россия — музыка идёт через сервер Hutred'
+            : '$c — музыка идёт напрямую, сервер в запасе';
+      }),
+      if (HutredRelay.url != null) ...[
+        _Check('Сервер Hutred — посредник', () async {
+          final h = await HutredRelay.health();
+          if (h == null) throw Exception('не отвечает');
+          final j = jsonDecode('${h['body']}');
+          return j is Map
+              ? 'работает · отдал ${j['requests'] ?? 0} запр., YouTube ${j['yt'] ?? 0}, SoundCloud ${j['sc'] ?? 0}'
+              : 'работает';
+        }),
+        _Check('YouTube через сервер', () async {
+          if (!HutredRelay.available) throw Exception('войди в аккаунт Hutred');
+          final dir = await Directory.systemTemp.createTemp('hutred-check');
+          try {
+            final f = await HutredRelay.fetchMedia(
+                    'yt', 'jNQXAC9IVRw', (ext) => '${dir.path}${Platform.pathSeparator}test.$ext')
+                .timeout(const Duration(seconds: 120));
+            if (f == null) throw Exception(HutredRelay.lastMediaError ?? 'не скачалось');
+            return 'скачался (${(await f.length()) ~/ 1024} КБ)';
+          } finally {
+            unawaited(dir.delete(recursive: true).catchError((_) => dir));
+          }
+        }),
+      ],
       _Check('SoundCloud — поиск', () async {
         final r = await sc.search('lofi', limit: 3).timeout(const Duration(seconds: 15));
         return r.isEmpty ? throw Exception('пустой ответ') : 'нашёл ${r.length}';
