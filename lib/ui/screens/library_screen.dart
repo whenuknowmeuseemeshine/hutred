@@ -41,11 +41,15 @@ class LibraryScreen extends StatefulWidget {
 
 enum _Tab { tracks, playlists, artists, albums, downloaded }
 
+/// Что показать в «Скачанных»: всё, отдельные треки или скачанные плейлисты.
+enum _Dl { all, tracks, playlists }
+
 class _LibraryScreenState extends State<LibraryScreen> {
   _Sort _sort = _Sort.recent;
   TrackSource? _source;
   String _q = '';
   _Tab _tab = _Tab.tracks;
+  _Dl _dl = _Dl.all;
 
   /// Телефон: открыта строка поиска.
   bool _searchOpen = false;
@@ -257,8 +261,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<Track> _visible(LibraryStore store, OfflineService offline) {
     // «Скачанные» — все скачанные треки, даже те, что только в плейлистах.
     final base = _tab == _Tab.downloaded ? store.tracks : store.favorites;
+    // «Треки» в скачанных — скачанные по одному, не в составе плейлиста.
+    final inPlaylists = _tab == _Tab.downloaded && _dl == _Dl.tracks
+        ? offline.playlistTrackKeys
+        : const <String>{};
     var list = base.where((t) {
       if (_tab == _Tab.downloaded && !offline.isDownloaded(t)) return false;
+      if (inPlaylists.contains(OfflineService.keyOf(t))) return false;
       if (_source != null && t.source != _source) return false;
       if (_q.isNotEmpty && !trackMatches(t, _q)) return false;
       return true;
@@ -537,6 +546,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (_sel == null) SliverToBoxAdapter(child: header),
         if (_sel == null) SliverToBoxAdapter(child: tabs),
         if (hero != null) SliverToBoxAdapter(child: hero),
+        if (_tab == _Tab.downloaded) SliverToBoxAdapter(child: _dlSwitch(pad)),
+        if (_tab == _Tab.downloaded && _dl == _Dl.playlists)
+          ..._dlPlaylists(context, store, offline)
+        else ...[
         SliverToBoxAdapter(child: listHead),
         SliverToBoxAdapter(child: listActions),
         if (tracks.isEmpty)
@@ -575,6 +588,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        ],
       ];
     } else if (_tab == _Tab.playlists) {
       slivers = [
@@ -761,6 +775,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
 
     List<Widget> top([Widget? extra]) {
+      // В «Скачанных» над сортировкой ещё переключатель видов.
+      final extraHeight = _tab == _Tab.downloaded ? 100.0 : 50.0;
       if (compactOnScroll) {
         final background = Theme.of(context).canvasColor;
         final wallpaper = context.watch<SettingsStore>().waveBackground;
@@ -774,11 +790,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
               wallpaper: _searchOpen ? null : wallpaper,
               searchOpen: _searchOpen,
               controlsHeight: (search == null ? 0.0 : 50.0) +
-                  (extra == null ? 0.0 : 50.0),
+                  (extra == null ? 0.0 : extraHeight),
               controls: Column(
                 children: [
                   if (search != null) search,
-                  if (extra != null) SizedBox(height: 50, child: extra),
+                  if (extra != null) SizedBox(height: extraHeight, child: extra),
                 ],
               ),
               compact: header(compact: true, inset: false),
@@ -966,8 +982,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       ]),
     );
+    if (_tab == _Tab.downloaded && _dl == _Dl.playlists) {
+      return [
+        ...top(_dlSwitch(const EdgeInsets.symmetric(horizontal: 16))),
+        ..._dlPlaylists(context, store, offline),
+      ];
+    }
     return [
-      ...top(sortRow),
+      ...top(_tab == _Tab.downloaded
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              _dlSwitch(const EdgeInsets.symmetric(horizontal: 16)),
+              sortRow,
+            ])
+          : sortRow),
       if (tracks.isEmpty)
         SliverFillRemaining(
           hasScrollBody: false,
@@ -986,6 +1013,67 @@ class _LibraryScreenState extends State<LibraryScreen> {
             onSwipeRemove: _swipeRemove(tracks[i]),
           ),
         ),
+      const SliverToBoxAdapter(child: SizedBox(height: 120)),
+    ];
+  }
+
+  /// Переключатель «Все скачанные / Треки / Плейлисты» во вкладке «Скачанные».
+  Widget _dlSwitch(EdgeInsets pad) {
+    const labels = {_Dl.all: 'Все скачанные', _Dl.tracks: 'Треки', _Dl.playlists: 'Плейлисты'};
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad.left, 0, pad.right, 10),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final e in labels.entries)
+          ChoiceChip(
+            label: Text(e.value),
+            selected: _dl == e.key,
+            showCheckmark: false,
+            onSelected: (_) => setState(() => _dl = e.key),
+          ),
+      ]),
+    );
+  }
+
+  /// Скачанные плейлисты: «Любимые треки» и каждый плейлист отдельно.
+  List<Widget> _dlPlaylists(BuildContext context, LibraryStore store, OfflineService offline) {
+    final rows = <Widget>[];
+    if (offline.isPlaylistDownloaded(null)) {
+      final favs = store.favorites;
+      rows.add(_PhoneListRow(
+        leading: _SquareIcon(icon: Ic.favorite, filled: true),
+        title: 'Любимые треки',
+        subtitle: 'Скачано ${favs.where(offline.isDownloaded).length} из ${tracksWord(favs.length)}',
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const PlaylistDetailScreen(playlistId: null))),
+      ));
+    }
+    for (final p in store.playlists) {
+      if (!offline.isPlaylistDownloaded(p.id)) continue;
+      final list = store.tracksOf(p);
+      rows.add(_PhoneListRow(
+        leading: PlaylistCollage(tracks: list, cover: p.cover, size: 56),
+        title: p.name,
+        subtitle: 'Скачано ${list.where(offline.isDownloaded).length} из ${tracksWord(list.length)}',
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => PlaylistDetailScreen(playlistId: p.id))),
+      ));
+    }
+    if (rows.isEmpty) {
+      return [
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Скачанных плейлистов пока нет. Скачать — кнопка ⬇ на странице плейлиста',
+                  textAlign: TextAlign.center, style: TextStyle(color: HutredTheme.muted)),
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverList.list(children: rows),
       const SliverToBoxAdapter(child: SizedBox(height: 120)),
     ];
   }

@@ -170,6 +170,9 @@ class PlaylistDetailScreen extends StatefulWidget {
 
 class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   String _q = '';
+  // Поле поиска переезжает по дереву, когда список фильтруется: без ключа
+  // оно пересоздавалось и съедало первую букву вместе с фокусом.
+  final _searchKey = GlobalKey();
   String? get playlistId => widget.playlistId;
 
   @override
@@ -560,6 +563,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
         ? ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 230),
             child: FilterField(
+              key: _searchKey,
               hint: 'Найти в плейлисте',
               onChanged: (v) => setState(() => _q = v.trim()),
             ),

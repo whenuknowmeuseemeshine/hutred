@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'bg_downloads.dart';
+import 'relay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
 import 'package:http/http.dart' as http;
@@ -56,6 +58,11 @@ class OfflineService extends ChangeNotifier {
   bool _discardActive = false;
 
   final Set<String> _queue = {};
+  // Телефон: что сейчас качает система (ключ → трек) и что качаем по-старому
+  // (системе не отдать: свои файлы, ссылки, или фоновая загрузка не удалась).
+  final Map<String, Track> _bg = {};
+  final Set<String> _legacy = {};
+  bool _bgPumping = false;
   final Set<String> _failed = {};
   String? _active;
   bool _online = true;
@@ -70,13 +77,26 @@ class OfflineService extends ChangeNotifier {
 
   bool isDownloaded(Track t) => _files[keyOf(t)]?['audio'] != null;
   bool isDownloading(Track t) {
+    if (_bg.containsKey(keyOf(t))) return true;
     final k = keyOf(t);
     return _active == k || _queue.contains(k);
   }
 
   bool isPinned(String? playlistId) => _pinned.contains(playlistId ?? 'favorites');
+
+  /// Плейлист скачан: его скачивают целиком или все его треки уже на устройстве.
+  bool isPlaylistDownloaded(String? playlistId) {
+    if (isPinned(playlistId)) return true;
+    final list = _tracksOf(playlistId ?? 'favorites');
+    return list.isNotEmpty && list.every(isDownloaded);
+  }
+
+  /// Ключи треков, которые скачаны в составе скачанных плейлистов.
+  Set<String> get playlistTrackKeys => {
+        for (final id in _pinned) ..._tracksOf(id).map(keyOf),
+      };
   int get count => _files.values.where((f) => f['audio'] != null).length;
-  int get pending => _queue.length + (_active == null ? 0 : 1);
+  int get pending => _queue.length + _bg.length + (_active == null ? 0 : 1);
 
   /// Путь к скачанному звуку или null.
   String? audioFor(Track t) {
@@ -141,7 +161,124 @@ class OfflineService extends ChangeNotifier {
     // приложение вернулось из фона — проверяем сразу, не ждём 30 секунд.
     _changeSub ??= Connectivity().onConnectivityChanged.listen((_) => _netChanged());
     WidgetsBinding.instance.addObserver(_lifeWatch = _LifeWatch(this));
+    if (BgDownloads.supported) {
+      unawaited(BgDownloads.start(
+        onDone: _bgDone,
+        onFailed: _bgFailed,
+        active: (keys) {
+          for (final k in keys) {
+            final t = _findByKey(k);
+            if (t != null) _bg[k] = t;
+          }
+          notifyListeners();
+        },
+      ));
+    }
     _onLibraryChanged();
+  }
+
+  /// Система докачала трек (возможно, пока приложение было закрыто).
+  Future<void> _bgDone(String k, String path) async {
+    final t = _bg.remove(k) ?? _findByKey(k);
+    try {
+      final f = File(path);
+      if (_dir == null || !await f.exists() || await f.length() < 1024) {
+        _bgFailed(k);
+        return;
+      }
+      final ext = await BgDownloads.sniffExtension(path);
+      final safe = k.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final sep = Platform.pathSeparator;
+      final dest = '${_dir!.path}$sep$safe.$ext';
+      if (path != dest) {
+        final old = File(dest);
+        if (await old.exists()) await old.delete();
+        await f.rename(dest);
+      }
+      final entry = <String, String>{'audio': dest};
+      final art = t?.artworkUrl;
+      if (art != null && art.startsWith('http')) {
+        try {
+          final r = await _http.get(Uri.parse(art)).timeout(const Duration(seconds: 15));
+          if (r.statusCode == 200) {
+            final cover = '${_dir!.path}$sep${safe}_cover.jpg';
+            await File(cover).writeAsBytes(r.bodyBytes);
+            entry['cover'] = cover;
+            entry['coverUrl'] = art;
+          }
+        } catch (_) {}
+      }
+      _files[k] = entry;
+      _extra.remove(k);
+      _failed.remove(k);
+      await _save();
+    } catch (e) {
+      debugPrint('[Загрузки] фон $k: $e');
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  /// Фоновая загрузка не вышла — качаем по-старому, пока приложение открыто.
+  void _bgFailed(String k) {
+    _bg.remove(k);
+    if (_files.containsKey(k)) return;
+    _legacy.add(k);
+    _queue.add(k);
+    notifyListeners();
+    unawaited(_pump());
+  }
+
+  /// Телефон: отдаём очередь системному загрузчику (YouTube, SoundCloud и
+  /// найденные для Spotify треки — через сервер Hutred).
+  Future<void> _pumpBackground() async {
+    if (_bgPumping) return;
+    _bgPumping = true;
+    try {
+      // Порциями: для треков Spotify сначала ищем, где их играть.
+      final batch = [for (final k in _queue) if (!_legacy.contains(k)) k].take(25).toList();
+      if (batch.isEmpty) return;
+      final items = <String, (String, String, String, String)>{};
+      final tracks = <String, Track>{};
+      for (final k in batch) {
+        _queue.remove(k);
+        final t = _findByKey(k);
+        if (t == null) continue;
+        var src = t;
+        if (t.source == TrackSource.spotify) {
+          try {
+            src = await resolveSpotify?.call(t).timeout(const Duration(seconds: 40)) ?? t;
+          } catch (_) {}
+        }
+        final kind = switch (src.source) {
+          TrackSource.youtube => 'yt',
+          TrackSource.soundcloud => 'sc',
+          _ => null,
+        };
+        if (kind == null) {
+          _legacy.add(k);
+          _queue.add(k);
+          continue;
+        }
+        final safe = k.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+        items[k] = (kind, src.uri, '${t.artist} — ${t.title}', '$safe.download');
+        tracks[k] = t;
+      }
+      final ok = await BgDownloads.enqueue(items, wifiOnly: wifiOnly());
+      for (final k in items.keys) {
+        if (ok.contains(k)) {
+          _bg[k] = tracks[k]!;
+        } else {
+          _legacy.add(k);
+          _queue.add(k);
+        }
+      }
+    } finally {
+      _bgPumping = false;
+      notifyListeners();
+      // То, что системе не отдать, качаем как раньше.
+      if (_queue.isNotEmpty) unawaited(_pump());
+    }
   }
 
   StreamSubscription<List<ConnectivityResult>>? _changeSub;
@@ -219,7 +356,7 @@ class OfflineService extends ChangeNotifier {
 
   void download(Track t) {
     final k = keyOf(t);
-    if (isDownloaded(t) || _active == k) return;
+    if (isDownloaded(t) || _active == k || _bg.containsKey(k)) return;
     _failed.remove(k);
     _queue.add(k);
     notifyListeners();
@@ -229,7 +366,9 @@ class OfflineService extends ChangeNotifier {
   void downloadAll(Iterable<Track> tracks) {
     for (final t in tracks) {
       final k = keyOf(t);
-      if (!isDownloaded(t) && _active != k && !_failed.contains(k)) _queue.add(k);
+      if (!isDownloaded(t) && _active != k && !_failed.contains(k) && !_bg.containsKey(k)) {
+        _queue.add(k);
+      }
     }
     notifyListeners();
     _pump();
@@ -373,7 +512,14 @@ class OfflineService extends ChangeNotifier {
   }
 
   Future<void> _pump() async {
-    if (_active != null || _queue.isEmpty || !_online || _dir == null) return;
+    if (_queue.isEmpty || !_online || _dir == null) return;
+    // Телефон с сервером Hutred: качает система, даже когда приложение закрыто.
+    if (BgDownloads.supported && HutredRelay.available &&
+        _queue.any((k) => !_legacy.contains(k))) {
+      await _pumpBackground();
+      if (_queue.every((k) => !_legacy.contains(k))) return;
+    }
+    if (_active != null || _queue.isEmpty) return;
     if (wifiOnly() && await _onCellular()) {
       if (!waitingForWifi) {
         waitingForWifi = true;
@@ -388,7 +534,9 @@ class OfflineService extends ChangeNotifier {
       notifyListeners();
     }
     if (_active != null || _queue.isEmpty) return;
-    final k = _queue.first;
+    final k = BgDownloads.supported && HutredRelay.available
+        ? _queue.firstWhere(_legacy.contains, orElse: () => _queue.first)
+        : _queue.first;
     _queue.remove(k);
     final t = _findByKey(k);
     if (t == null) {

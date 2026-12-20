@@ -48,6 +48,7 @@ import 'services/youtube_source.dart';
 import 'services/yt_dlp.dart';
 import 'ui/widgets/glass_backdrop.dart';
 import 'ui/widgets/mono_live_backdrop.dart';
+import 'services/audio_levels.dart';
 import 'ui/home_shell.dart';
 import 'ui/substitute_prompt.dart';
 import 'ui/icons.dart';
@@ -530,6 +531,10 @@ class HutredApp extends StatelessWidget {
           child = MonoLiveBackdrop(
             ink: settings.background.ink,
             playing: context.select<PlayerService, bool>((p) => p.playing),
+            levels: () {
+              final p = context.read<PlayerService>();
+              return AudioLevels.at(p.position, p.duration);
+            },
             child: child!,
           );
         }

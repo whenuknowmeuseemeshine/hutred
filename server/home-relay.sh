@@ -95,6 +95,9 @@ curl -fsSL "$REPO/relay.py" -o /tmp/relay.py
 python3 -c "import ast;ast.parse(open('/tmp/relay.py').read())"
 install -m 644 /tmp/relay.py "$DIR/relay.py"
 
+# Ключ подписи ссылок для фоновых загрузок на телефоне.
+[ -s "$CONF/relay-secret" ] || { umask 077; openssl rand -hex 32 > "$CONF/relay-secret"; umask 022; }
+SECRET=$(cat "$CONF/relay-secret")
 # Если поставлен yt-dlp (home-ytdlp.sh) — запускаем из его venv от пользователя hutred.
 if [ -x $DIR/venv/bin/python ] && id hutred >/dev/null 2>&1; then
   PY=$DIR/venv/bin/python; RUNAS="User=hutred
@@ -112,6 +115,7 @@ Wants=network-online.target
 Environment=SUPABASE_URL=$SUPABASE_URL
 $PROXY_ENV
 Environment=NO_PROXY=127.0.0.1,localhost,::1
+Environment=RELAY_SECRET=$SECRET
 Environment=YT_CACHE=/srv/hutred/cache/yt
 ExecStart=$PY $DIR/relay.py
 Restart=always

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import 'smooth_menu.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -362,11 +364,8 @@ List<PopupMenuEntry<String>> trackMenuItems(BuildContext context, Track track,
       const PopupMenuDivider(),
       item('edit', Ic.edit_outlined, 'Изменить сведения…'),
       item('refresh', Ic.refresh_rounded, 'Обновить трек'),
-      if (acc.signedIn)
-        item('hide', saved.hiddenFromFriends ? Ic.visibility : Ic.visibility_off_outlined,
-            saved.hiddenFromFriends ? 'Показать друзьям' : 'Скрыть от друзей'),
-      if (acc.signedIn && acc.isAdmin)
-        item('fix', Ic.public, 'Применить правки для всех'),
+      // Редкое — в «Ещё», чтобы меню было короче.
+      if (acc.signedIn) item('more', Ic.more_vert, 'Ещё…'),
     ],
     if (canRemoveFromPlaylist)
       inFavorites
@@ -455,6 +454,36 @@ Future<void> runTrackAction(BuildContext context, Track track, String action,
       AppActions.toast(context, 'Скачиваю «${t.title}»');
     case 'undownload':
       await context.read<OfflineService>().remove(t);
+    case 'more':
+      final acc = context.read<AccountService>();
+      final picked = await showDialog<String>(
+        context: context,
+        builder: (d) => SimpleDialog(
+          title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(d, 'hide'),
+              child: Row(children: [
+                Icon(t.hiddenFromFriends ? Ic.visibility : Ic.visibility_off_outlined, size: 18),
+                const SizedBox(width: 12),
+                Text(t.hiddenFromFriends ? 'Показать друзьям' : 'Скрыть от друзей'),
+              ]),
+            ),
+            if (acc.isAdmin)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(d, 'fix'),
+                child: Row(children: [
+                  Icon(Ic.public, size: 18),
+                  const SizedBox(width: 12),
+                  const Text('Применить правки для всех'),
+                ]),
+              ),
+          ],
+        ),
+      );
+      if (picked != null && context.mounted) {
+        await runTrackAction(context, t, picked, onRemoveFromPlaylist: onRemoveFromPlaylist);
+      }
     case 'hide':
       store.updateTrack(t.copyWith(hiddenFromFriends: !t.hiddenFromFriends));
       AppActions.toast(context,
@@ -505,9 +534,9 @@ Future<void> showTrackMenuAt(BuildContext context, Track track, Offset globalPos
     {VoidCallback? onRemoveFromPlaylist, bool compact = false, bool inFavorites = false}) async {
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
   final local = overlay.globalToLocal(globalPosition);
-  final action = await showMenu<String>(
-    context: context,
-    position: RelativeRect.fromRect(local & const Size(1, 1), Offset.zero & overlay.size),
+  final action = await showSmoothMenu<String>(
+    context,
+    at: local,
     items: trackMenuItems(context, track,
         canRemoveFromPlaylist: onRemoveFromPlaylist != null,
         compact: compact,
@@ -582,6 +611,11 @@ class TrackMenuButton extends StatelessWidget {
     return PopupMenuButton<String>(
       tooltip: 'Действия',
       icon: Icon(Ic.more_vert),
+      // Короткое мягкое появление вместо андроидного «раскрытия» по высоте.
+      popUpAnimationStyle: const AnimationStyle(
+          duration: Duration(milliseconds: 150),
+          reverseDuration: Duration(milliseconds: 90),
+          curve: Curves.easeOutCubic),
       onSelected: (v) =>
           runTrackAction(context, track, v, onRemoveFromPlaylist: onRemoveFromPlaylist),
       itemBuilder: (_) => trackMenuItems(context, track,

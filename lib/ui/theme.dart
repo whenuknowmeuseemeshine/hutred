@@ -125,10 +125,10 @@ class HutredTheme {
       scaffoldBackgroundColor: page,
       canvasColor: bg.ink,
       visualDensity: VisualDensity.adaptivePlatformDensity,
-      // Без «андроидных» волн от нажатий на компьютере — только мягкая подсветка.
-      splashFactory: desktop ? NoSplash.splashFactory : InkSparkle.splashFactory,
+      // Без «андроидных» кругов от пальца: нажатие — лёгкая подсветка, как в iOS.
+      splashFactory: NoSplash.splashFactory,
       hoverColor: Colors.white.withValues(alpha: 0.06),
-      highlightColor: Colors.white.withValues(alpha: 0.04),
+      highlightColor: Colors.white.withValues(alpha: desktop ? 0.04 : 0.08),
       fontFamily: style.font,
     );
     final round12 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(style.cardRadius));

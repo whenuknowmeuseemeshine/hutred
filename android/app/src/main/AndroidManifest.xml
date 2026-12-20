@@ -9,6 +9,7 @@
     <application
         android:label="Hutred"
         android:usesCleartextTraffic="true"
+        android:enableOnBackInvokedCallback="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

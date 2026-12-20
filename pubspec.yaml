@@ -36,6 +36,8 @@ dependencies:
   # Сеть, хранение, состояние
   http: ^1.2.2
   crypto: ^3.0.3
+  # Фоновые загрузки на телефоне (идут и со свёрнутым приложением).
+  background_downloader: ^9.8.0
   path_provider: ^2.1.4
   connectivity_plus: ^6.1.0
   shared_preferences: ^2.3.0

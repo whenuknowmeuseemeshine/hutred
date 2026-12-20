@@ -72,6 +72,14 @@ docker exec -i -e PGPASSWORD="$PW" supabase-db psql -h localhost -U supabase_adm
   -c "update storage.buckets set file_size_limit = 209715200 where id = 'tracks';"
 echo "Лимит загрузки: 200 МБ ✓"
 
+# Ключ подписи ссылок для фоновых загрузок на телефоне.
+UNIT=/etc/systemd/system/hutred-relay.service
+[ -s "$CONF/relay-secret" ] || { umask 077; openssl rand -hex 32 > "$CONF/relay-secret"; umask 022; }
+sed -i '/^Environment=RELAY_SECRET=/d' "$UNIT"
+sed -i "/^ExecStart=/i Environment=RELAY_SECRET=$(cat "$CONF/relay-secret")" "$UNIT"
+chmod 600 "$UNIT"
+systemctl daemon-reload
+
 # Посредник и Caddy — свежие (YouTube и SoundCloud через сервер).
 curl -fsSL "$REPO/relay.py" -o /tmp/relay.py && python3 -c "import ast;ast.parse(open('/tmp/relay.py').read())" \
   && install -m 644 /tmp/relay.py /opt/hutred/relay.py && systemctl restart hutred-relay

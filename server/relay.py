@@ -8,6 +8,8 @@
 import asyncio
 import glob
 import hashlib
+import hmac
+import json
 import os
 import re
 import shutil
@@ -195,46 +197,107 @@ def _yt_trim() -> None:
 SC_ID = re.compile(r"^[0-9]{1,15}$")
 
 
-async def media(req: web.Request) -> web.StreamResponse:
-    """/yt?id=<видео YouTube> или /sc?id=<id трека SoundCloud>."""
-    vid = req.query.get("id", "")
-    if req.path == "/sc":
+# Подписанные ссылки для фоновых загрузок на телефоне: системный загрузчик
+# качает без токена входа (тот живёт час), а подпись — сутки.
+RELAY_SECRET = os.environ.get("RELAY_SECRET", "").encode()
+SIGN_TTL = 24 * 3600
+
+
+def _sig(kind: str, vid: str, exp: int) -> str:
+    return hmac.new(RELAY_SECRET, f"{kind}:{vid}:{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _target(kind: str, vid: str):
+    """(ключ кэша, адрес, формат) или None, если id кривой."""
+    if kind == "sc":
         if not SC_ID.match(vid):
-            return web.Response(status=400, text="bad id")
-        key, url, fmt, kind = f"sc_{vid}", f"https://api.soundcloud.com/tracks/{vid}", "bestaudio", "sc"
-    else:
-        if not YT_ID.match(vid):
-            return web.Response(status=400, text="bad id")
-        key, url, kind = vid, f"https://www.youtube.com/watch?v={vid}", "yt"
-        fmt = "bestaudio[ext=m4a]/bestaudio[acodec^=opus]/bestaudio"
-    token = req.headers.get("x-hutred-user") or req.query.get("t")
-    apikey = req.headers.get("apikey") or req.query.get("k")
-    if not await check_user(req.app, token, apikey):
-        stats["denied"] += 1
-        return web.Response(status=401, text="sign in to Hutred")
-    stats[kind] = stats.get(kind, 0) + 1
+            return None
+        # AAC/MP3 — их играет и iPhone (Opus — нет).
+        return (f"sc_{vid}", f"https://api.soundcloud.com/tracks/{vid}",
+                "bestaudio[acodec^=mp4a]/bestaudio[ext=mp3]/bestaudio[ext=m4a]/bestaudio")
+    if not YT_ID.match(vid):
+        return None
+    return (vid, f"https://www.youtube.com/watch?v={vid}",
+            "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio")
+
+
+async def _ensure(kind: str, vid: str) -> str:
+    """Файл в кэше: есть — сразу, нет — скачиваем (один раз на id)."""
+    key, url, fmt = _target(kind, vid)
     path = _yt_cached(key)
     if path:
         stats["cache_hits"] = stats.get("cache_hits", 0) + 1
-    else:
-        lock = _yt_locks.setdefault(key, asyncio.Lock())
-        async with lock:
-            path = _yt_cached(key)
-            if not path:
-                try:
-                    async with _yt_slots:
-                        path = await asyncio.wait_for(asyncio.to_thread(_yt_download, key, url, fmt), 180)
-                except Exception as e:
-                    stats[f"{kind}_failed"] = stats.get(f"{kind}_failed", 0) + 1
-                    msg = str(e).replace("\n", " ")[-300:] or type(e).__name__
-                    stats["last_error"] = f"{kind} {vid}: {msg[-160:]}"
-                    return web.Response(status=502, text=f"{kind}: {msg}")
-                finally:
-                    _yt_locks.pop(key, None)
+        return path
+    lock = _yt_locks.setdefault(key, asyncio.Lock())
+    async with lock:
+        path = _yt_cached(key)
+        if path:
+            return path
+        try:
+            async with _yt_slots:
+                return await asyncio.wait_for(asyncio.to_thread(_yt_download, key, url, fmt), 180)
+        except Exception as e:
+            stats[f"{kind}_failed"] = stats.get(f"{kind}_failed", 0) + 1
+            msg = str(e).replace("\n", " ")[-300:] or type(e).__name__
+            stats["last_error"] = f"{kind} {vid}: {msg[-160:]}"
+            raise RuntimeError(msg) from e
+        finally:
+            _yt_locks.pop(key, None)
+
+
+async def media(req: web.Request) -> web.StreamResponse:
+    """/yt?id=<видео YouTube> или /sc?id=<id трека SoundCloud>."""
+    kind = "sc" if req.path == "/sc" else "yt"
+    vid = req.query.get("id", "")
+    if _target(kind, vid) is None:
+        return web.Response(status=400, text="bad id")
+    exp, sig = req.query.get("exp", ""), req.query.get("sig", "")
+    signed = (RELAY_SECRET and exp.isdigit() and int(exp) > time.time()
+              and hmac.compare_digest(sig, _sig(kind, vid, int(exp))))
+    if not signed:
+        token = req.headers.get("x-hutred-user") or req.query.get("t")
+        apikey = req.headers.get("apikey") or req.query.get("k")
+        if not await check_user(req.app, token, apikey):
+            stats["denied"] += 1
+            return web.Response(status=401, text="sign in to Hutred")
+    stats[kind] = stats.get(kind, 0) + 1
+    try:
+        path = await _ensure(kind, vid)
+    except Exception as e:
+        return web.Response(status=502, text=f"{kind}: {e}")
     os.utime(path)  # для очистки кэша: слушали недавно
     ext = path.rsplit(".", 1)[-1]
     return web.FileResponse(path, headers={"Content-Type": TYPES.get(ext, "application/octet-stream"),
                                            "Cache-Control": "private, max-age=86400"})
+
+
+async def sign(req: web.Request) -> web.Response:
+    """POST /sign {"items": [["yt", id], ["sc", id], ...]} → подписанные ссылки.
+    Заодно сервер начинает качать эти треки, чтобы телефону отдать их сразу."""
+    if not RELAY_SECRET:
+        return web.Response(status=501, text="no RELAY_SECRET")
+    token = req.headers.get("x-hutred-user")
+    apikey = req.headers.get("apikey")
+    if not await check_user(req.app, token, apikey):
+        return web.Response(status=401, text="sign in to Hutred")
+    try:
+        items = (await req.json()).get("items", [])[:500]
+    except Exception:
+        return web.Response(status=400, text="bad json")
+    exp = int(time.time()) + SIGN_TTL
+    out = []
+    for it in items:
+        if not (isinstance(it, list) and len(it) == 2):
+            out.append(None)
+            continue
+        kind, vid = str(it[0]), str(it[1])
+        if kind not in ("yt", "sc") or _target(kind, vid) is None:
+            out.append(None)
+            continue
+        out.append(f"/{kind}?id={vid}&exp={exp}&sig={_sig(kind, vid, exp)}")
+        task = asyncio.create_task(_ensure(kind, vid))
+        task.add_done_callback(lambda t: t.exception())  # ошибки — в статистике
+    return web.Response(text=json.dumps({"urls": out}), content_type="application/json")
 
 
 def _cache_info() -> tuple[int, float]:
@@ -285,6 +348,7 @@ def main() -> None:
     app.router.add_get("/health", health)
     app.router.add_get("/yt", media)
     app.router.add_get("/sc", media)
+    app.router.add_post("/sign", sign)
     web.run_app(app, host="127.0.0.1", port=8080, access_log=None)
 
 
