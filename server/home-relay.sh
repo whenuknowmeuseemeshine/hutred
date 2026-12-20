@@ -70,8 +70,8 @@ if [ -s "$CONF/vless.url" ]; then
   systemctl enable -q xray
   systemctl restart xray
   sleep 2
-  CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -x http://127.0.0.1:10809 https://www.youtube.com/ || true)
-  if [ "$CODE" = "200" ]; then
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -x http://127.0.0.1:10809 https://www.youtube.com/generate_204 || true)
+  if [ "$CODE" = "204" ] || [ "$CODE" = "200" ]; then
     echo "YouTube через VLESS открывается ✓"
     PROXY_ENV="Environment=HTTPS_PROXY=http://127.0.0.1:10809
 Environment=HTTP_PROXY=http://127.0.0.1:10809"
