@@ -65,6 +65,8 @@ class SettingsStore extends ChangeNotifier {
   bool _youtubeLyrics = true;
   /// Брать треки с YouTube автоматически (поиск, волна, «где играть»). По умолчанию — нет: долго грузятся.
   bool _youtubeAuto = false;
+  int _noticeSeen = 0;
+  bool _monoLive = true;
   bool _widgetCover = true;
   bool _autoplayRecs = true;
   bool _startInTray = false;
@@ -316,7 +318,25 @@ class SettingsStore extends ChangeNotifier {
     _save();
   }
   bool get youtubeLyrics => _youtubeLyrics;
-  bool get youtubeAuto => _youtubeAuto;
+  /// Обычные пользователи настроек сети не видят: YouTube включает для всех
+  /// админ (общая настройка net.youtube). Пока админ её не задал — включено.
+  bool get youtubeAuto {
+    if (adminDevice) return _youtubeAuto;
+    final g = _shared['net'];
+    return g is Map && g['youtube'] is bool ? g['youtube'] as bool : true;
+  }
+
+  /// Своё значение «Брать треки с YouTube» (у админа — раздаётся всем).
+  bool get ownYoutubeAuto => _youtubeAuto;
+
+  /// Это устройство админа: ему видны настройки сети, и его выбор — для всех.
+  bool _adminDevice = false;
+  bool get adminDevice => _adminDevice;
+  set adminDevice(bool v) {
+    if (v == _adminDevice) return;
+    _adminDevice = v;
+    notifyListeners();
+  }
 
   /// Виджеты на рабочем столе: цвет под обложку (иначе — как стиль приложения).
   bool get widgetCover => _widgetCover;
@@ -729,6 +749,8 @@ class SettingsStore extends ChangeNotifier {
       if (cb != null) _customBg = Color(cb);
       _youtubeLyrics = j['youtubeLyrics'] as bool? ?? true;
       _youtubeAuto = j['youtubeAuto'] as bool? ?? false;
+      _noticeSeen = (j['noticeSeen'] as num?)?.toInt() ?? 0;
+      _monoLive = j['monoLive'] as bool? ?? true;
       _widgetCover = j['widgetCover'] as bool? ?? true;
       _autoplayRecs = j['autoplayRecs'] as bool? ?? true;
       _startInTray = j['startInTray'] as bool? ?? false;
@@ -839,6 +861,8 @@ class SettingsStore extends ChangeNotifier {
         'customBg': _customBg.toARGB32(),
         'youtubeLyrics': _youtubeLyrics,
         'youtubeAuto': _youtubeAuto,
+        'noticeSeen': _noticeSeen,
+        'monoLive': _monoLive,
         'widgetCover': _widgetCover,
         'autoplayRecs': _autoplayRecs,
         'startInTray': _startInTray,
@@ -921,6 +945,20 @@ class SettingsStore extends ChangeNotifier {
 
   set youtubeAuto(bool v) {
     _youtubeAuto = v;
+    _save();
+  }
+
+  /// Живой фон стиля «Моно» (пятна света и эквалайзер, как на сайте).
+  bool get monoLive => _monoLive;
+  set monoLive(bool v) {
+    _monoLive = v;
+    _save();
+  }
+
+  /// Какое разовое сообщение «что изменилось» уже показано (номер).
+  int get noticeSeen => _noticeSeen;
+  set noticeSeen(int v) {
+    _noticeSeen = v;
     _save();
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -404,6 +405,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const _AdminStats(),
             const _AdminTiles(),
             const _RelayAdminTile(),
+            const _ServerStatsTile(),
           ],
           if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ...[
             const _Section('Discord'),
@@ -559,8 +561,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// Без поиска — аккаунт и список групп; при поиске — найденные пункты.
+  /// Разделы, которые видит только админ: сеть и обход блокировок у обычных
+  /// пользователей работают сами, по настройкам админа.
+  static const _adminOnly = {'Сеть', 'YouTube'};
+
+  List<Widget> _hideAdminOnly(List<Widget> all, bool admin) {
+    if (admin) return all;
+    final out = <Widget>[];
+    var hidden = false;
+    for (final w in all) {
+      if (w is _Section) hidden = _adminOnly.contains(w.text);
+      if (!hidden || w is _Footer) out.add(w);
+    }
+    return out;
+  }
+
   List<Widget> _body(BuildContext context) {
-    final all = _items(context);
+    final all = _hideAdminOnly(_items(context), context.watch<AccountService>().isAdmin);
     if (_q.trim().isNotEmpty) return _asCards(_filter(all));
     final sections = _sections(all);
     final st = HutredStyle.of(context);
@@ -2474,6 +2491,77 @@ class _RelayAdminTile extends StatelessWidget {
         if (context.mounted) {
           AppActions.toast(context, err ?? (url.isEmpty ? 'Сервер убран' : 'Сервер сохранён для всех'));
         }
+      },
+    );
+  }
+}
+
+
+/// Админ: что происходит на домашнем сервере (из /health посредника).
+class _ServerStatsTile extends StatefulWidget {
+  const _ServerStatsTile();
+
+  @override
+  State<_ServerStatsTile> createState() => _ServerStatsTileState();
+}
+
+class _ServerStatsTileState extends State<_ServerStatsTile> {
+  Future<Map<String, dynamic>?>? _stats;
+
+  @override
+  void initState() {
+    super.initState();
+    _stats = _fetch();
+  }
+
+  static Future<Map<String, dynamic>?> _fetch() async {
+    final h = await HutredRelay.health();
+    if (h == null) return null;
+    try {
+      final j = jsonDecode('${h['body']}');
+      return j is Map<String, dynamic> ? j : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _load() => setState(() => _stats = _fetch());
+
+  static String _uptime(num sec) {
+    final h = sec ~/ 3600;
+    return h >= 24 ? '${h ~/ 24} д ${h % 24} ч' : '$h ч ${(sec % 3600) ~/ 60} мин';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (HutredRelay.url == null) return const SizedBox.shrink();
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _stats,
+      builder: (context, snap) {
+        final j = snap.data;
+        final String text;
+        if (snap.connectionState != ConnectionState.done) {
+          text = 'Загружаю…';
+        } else if (j == null) {
+          text = 'Сервер не отвечает';
+        } else {
+          final lines = [
+            'Работает ${_uptime(j['uptime_sec'] as num? ?? 0)} · запросов ${j['requests'] ?? 0} · '
+                'отдано ${j['gb_sent'] ?? 0} ГБ · пользователей ${j['users_seen'] ?? 0}',
+            'YouTube: ${j['yt'] ?? 0} (ошибок ${j['yt_failed'] ?? 0}) · '
+                'SoundCloud: ${j['sc'] ?? 0} (ошибок ${j['sc_failed'] ?? 0}) · из кэша ${j['cache_hits'] ?? 0}',
+            'Кэш: ${j['cache_files'] ?? 0} файлов, ${j['cache_gb'] ?? 0} из ${j['cache_limit_gb'] ?? '?'} ГБ',
+            if (j['last_error'] != null) 'Последняя ошибка: ${j['last_error']}',
+          ];
+          text = lines.join('\n');
+        }
+        return ListTile(
+          leading: Icon(Ic.dns_outlined),
+          title: const Text('Сервер сейчас'),
+          subtitle: Text(text),
+          isThreeLine: j != null,
+          trailing: IconButton(icon: Icon(Ic.refresh), tooltip: 'Обновить', onPressed: _load),
+        );
       },
     );
   }

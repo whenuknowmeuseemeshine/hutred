@@ -279,6 +279,14 @@ class YoutubeSource {
     if (cached != null) return cached;
 
     Object? lastError;
+    // Из России (или если YouTube напрямую уже не открылся) звук сразу
+    // просим у сервера Hutred: он качает через yt-dlp с зарубежным выходом.
+    var triedServer = false;
+    if (HutredRelay.preferServer('youtube')) {
+      triedServer = true;
+      final viaServer = await HutredRelay.fetchMedia('yt', videoId, pathFor);
+      if (viaServer != null) return viaServer;
+    }
     // Разные «клиенты» YouTube по-разному отдают видео: пробуем по очереди,
     // пока какой-нибудь не отдаст звук.
     if (isUnavailable(videoId)) {
@@ -333,13 +341,20 @@ class YoutubeSource {
       _preferYtDlp = true;
       return viaYtDlp;
     }
+    // Последний шанс — сервер Hutred.
+    if (!triedServer) {
+      final viaServer = await HutredRelay.fetchMedia('yt', videoId, pathFor);
+      if (viaServer != null) return viaServer;
+    }
     // Сетевой сбой и обрыв скачивания не делают видео недоступным.
     if (manifestError is VideoUnavailableException && lastError is VideoUnavailableException) {
       _deadVideos[videoId] = DateTime.now().add(const Duration(minutes: 1));
     }
     final why = YtDlp.lastError;
+    final server = HutredRelay.lastMediaError;
     throw Exception('YouTube не отдал звук'
         '${why == null ? '' : ' (yt-dlp: ${why.length > 160 ? '${why.substring(0, 160)}…' : why})'}'
+        '${server == null ? '' : '. ${server.length > 160 ? '${server.substring(0, 160)}…' : server}'}'
         '${lastError == null ? '' : '. Библиотека: ${'$lastError'.split('\n').first}'}');
   }
 

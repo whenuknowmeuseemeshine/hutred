@@ -73,10 +73,35 @@ class _HomeShellState extends State<HomeShell> {
   StreamSubscription<JamInvite>? _inviteSub;
   StreamSubscription<FriendInfo>? _requestSub;
 
+  /// Разовое сообщение после переезда на свой сервер (декабрь 2026).
+  Future<void> _moveNotice() async {
+    final s = context.read<SettingsStore>();
+    if (!mounted || s.noticeSeen >= 1) return;
+    s.noticeSeen = 1;
+    // Новым пользователям рассказывать не о чем.
+    if (context.read<LibraryStore>().tracks.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Hutred переехал на свой сервер'),
+        content: const Text(
+            'Аккаунты, медиатека и плейлисты на месте, лимитов облака больше нет.\n\n'
+            '• Аватарку и треки, которые ты загружал со своего устройства, нужно загрузить заново.\n'
+            '• Если что-то не играет напрямую, музыку теперь достаёт сервер Hutred.\n'
+            '• iPhone: в SideStore удали старый источник Hutred и добавь новый:\n'
+            'hutred.netcraze.link/storage/v1/object/public/releases/sidestore.json'),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Понятно')),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     HomeShell._active = this;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _moveNotice());
     // Новая заявка в друзья — всплывающим сообщением с кнопкой «Принять».
     _requestSub = context.read<FriendsService>().newRequests.listen((f) {
       if (!mounted) return;

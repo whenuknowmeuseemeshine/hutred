@@ -47,6 +47,7 @@ import 'services/wave_service.dart';
 import 'services/youtube_source.dart';
 import 'services/yt_dlp.dart';
 import 'ui/widgets/glass_backdrop.dart';
+import 'ui/widgets/mono_live_backdrop.dart';
 import 'ui/home_shell.dart';
 import 'ui/substitute_prompt.dart';
 import 'ui/icons.dart';
@@ -269,6 +270,7 @@ Future<void> main(List<String> args) async {
   )..spotifyAuth = spotifyAuth;
   // Треки из Spotify играют с SoundCloud/YouTube.
   player.resolveSpotify = transfer.resolveSpotify;
+  player.searchUnreachable = () => transfer.lastSearchUnreachable;
   // Плейлисты, привязанные к оригиналу (Spotify и др.), обновляются сами.
   final playlistSync = PlaylistSync(store: store, transfer: transfer)..start();
   // В джеме трек из файла хозяина гости слушают онлайн-копию.
@@ -515,13 +517,21 @@ class HutredApp extends StatelessWidget {
       navigatorKey: hutredNavigatorKey,
       scaffoldMessengerKey: hutredMessengerKey,
       debugShowCheckedModeBanner: false,
-      theme: HutredTheme.build(settings.accent, settings.background, settings.style),
+      theme: HutredTheme.build(settings.accent, settings.background, settings.style,
+          settings.style == 'mono' && settings.monoLive),
       themeAnimationDuration: const Duration(milliseconds: 250),
       home: const _Gate(),
       builder: (context, child) {
         if (settings.style == 'glass') {
           child = GlassBackdrop(
               accent: settings.accent, ink: settings.background.ink, child: child!);
+        }
+        if (settings.style == 'mono' && settings.monoLive) {
+          child = MonoLiveBackdrop(
+            ink: settings.background.ink,
+            playing: context.select<PlayerService, bool>((p) => p.playing),
+            child: child!,
+          );
         }
         if (HutredTheme.desktop) child = _UiScale(scale: settings.uiScale, child: child!);
         if (!HutredTheme.desktop) {

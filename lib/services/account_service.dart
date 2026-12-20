@@ -123,6 +123,7 @@ class AccountService extends ChangeNotifier {
         _avatarUrl = null;
         _role = 'user';
         _config = {};
+        settings?.adminDevice = isAdmin;
         settings?.applyShared(const {});
       } else {
         unawaited(refreshProfile());
@@ -211,6 +212,7 @@ class AccountService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[Профиль] $e');
     }
+    settings?.adminDevice = isAdmin;
     try {
       final rows = await _db.from('app_config').select('key, value');
       _config = {for (final r in rows) '${r['key']}': r['value']};
@@ -482,6 +484,9 @@ class AccountService extends ChangeNotifier {
       final want = {'appId': s.ownDiscordAppId};
       if (differs('discord', want)) await pushConfig('discord', want);
     }
+    // Сеть: обычные пользователи этих настроек не видят — берут админские.
+    final net = {'youtube': s.ownYoutubeAuto};
+    if (differs('net', net)) await pushConfig('net', net);
   }
 
   /// Группы с секретами: они уходят в app_secrets (их видит только админ
@@ -790,7 +795,7 @@ class AccountService extends ChangeNotifier {
 
   // ---------- Облако для своих файлов ----------
 
-  static const _maxCloudFile = 50 * 1024 * 1024;
+  static const _maxCloudFile = 200 * 1024 * 1024;
   bool _uploading = false;
   int _uploadLeft = 0;
   String? _uploadError;
@@ -835,7 +840,7 @@ class AccountService extends ChangeNotifier {
           final file = File(t.uri);
           if (await file.length() > _maxCloudFile) {
             _skipUpload.add(t.id);
-            _uploadError = 'Файлы больше 50 МБ не загружаются в облако';
+            _uploadError = 'Файлы больше 200 МБ не загружаются в облако';
             continue;
           }
           final dot = t.uri.lastIndexOf('.');
@@ -943,7 +948,13 @@ class AccountService extends ChangeNotifier {
     }
     if (s.contains('weak_password') || s.contains('weak password')) return 'Пароль слишком простой';
     if (s.contains('email not confirmed')) {
-      return 'Почта не подтверждена. Открой письмо от Supabase и нажми ссылку';
+      return 'Почта не подтверждена. Открой письмо от Hutred и нажми ссылку';
+    }
+    if (s.contains('error sending')) {
+      return 'Сервер сейчас не может отправить письмо. Напиши админу Hutred';
+    }
+    if (s.contains('over_email_send_rate') || s.contains('email rate')) {
+      return 'Письмо уже отправлено недавно — подожди минуту и проверь почту';
     }
     if (s.contains('already registered')) return 'Такой аккаунт уже есть — войди';
     if (s.contains('password should be')) return 'Пароль слишком короткий';

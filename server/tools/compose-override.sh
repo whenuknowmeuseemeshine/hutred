@@ -22,6 +22,12 @@ MAIL=http://host.docker.internal:8089
       NO_PROXY: api-gw,kong,envoy,db,auth,rest,storage,realtime,meta,studio,imgproxy,supavisor,localhost,127.0.0.1
 Y
   fi
+  # Своё хранилище без облачных лимитов: файлы до 200 МБ.
+  cat <<'Y'
+  storage:
+    environment:
+      FILE_SIZE_LIMIT: 209715200
+Y
   if [ -d /opt/hutred/web/mail ]; then
     cat <<Y
   auth:
@@ -39,8 +45,6 @@ Y
 Y
   fi
 } > "$OUT"
-# Пустой список сервисов compose не примет.
-grep -q '^  [a-z]*:$' "$OUT" || echo "  db: {}" >> "$OUT"
 
 CF=$(grep '^COMPOSE_FILE=' "$SB/.env" | cut -d= -f2- || true)
 [ -n "$CF" ] || CF=docker-compose.yml

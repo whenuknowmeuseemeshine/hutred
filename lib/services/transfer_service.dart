@@ -481,27 +481,36 @@ class TransferService extends ChangeNotifier {
 
   /// [playable] — нужен трек, который реально играет (SoundCloud/YouTube),
   /// а не запись из каталога Spotify.
+  /// Последний поиск для воспроизведения не дозвался ни SoundCloud, ни YouTube.
+  bool lastSearchUnreachable = false;
+
   Future<Track?> _match(TransferItem item, {bool playable = false}) async {
+    lastSearchUnreachable = false;
     // YouTube — только если включён в настройках (там треки грузятся долго)
     // или его явно выбрали первым в переносе.
     final yt = settings.youtubeAuto;
     if (playable && searchFirst != 'youtube') {
-      Future<Track?> safe(Future<Track?> Function(TransferItem) find) async {
+      // Считаем, сколько основных источников (SoundCloud, YouTube) упало с
+      // ошибкой: если все — пишем «нет связи», а не «не нашёл».
+      var tried = 0, failed = 0;
+      Future<Track?> safe(Future<Track?> Function(TransferItem) find, {bool core = true}) async {
+        if (core) tried++;
         try {
           return await find(item).timeout(const Duration(seconds: 25));
-        } catch (_) {
+        } catch (e) {
+          if (core) failed++;
+          debugPrint('[Поиск] ${item.artist} — ${item.title}: $e');
           return null;
         }
       }
 
       final soundcloudMatch = safe(_matchSoundcloud);
-      final audiusMatch = safe(_matchAudius);
-      if (!yt) return await soundcloudMatch ?? await audiusMatch;
-      return _matchWithFallback([
-        soundcloudMatch,
-        audiusMatch,
-        safe(_matchYoutube),
-      ]);
+      final audiusMatch = safe(_matchAudius, core: false);
+      final Track? found = !yt
+          ? await soundcloudMatch ?? await audiusMatch
+          : await _matchWithFallback([soundcloudMatch, audiusMatch, safe(_matchYoutube)]);
+      lastSearchUnreachable = found == null && tried > 0 && failed == tried;
+      return found;
     }
     final order = switch (searchFirst) {
       'spotify' when !playable => [_matchSpotify, _matchSoundcloud, if (yt) _matchYoutube],

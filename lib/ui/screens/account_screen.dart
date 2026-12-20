@@ -171,8 +171,8 @@ class SignInFormState extends State<SignInForm> {
     try {
       await context.read<AccountService>().resetPassword(email);
       setState(() {
-        _message = 'Письмо отправлено на $email. Открой ссылку на этом устройстве — '
-            'Hutred откроется и попросит новый пароль';
+        _message = 'Письмо отправлено на $email (проверь и «Спам»). '
+            'Открой ссылку на любом устройстве и задай новый пароль на странице Hutred';
         _messageIsError = false;
       });
     } catch (e) {

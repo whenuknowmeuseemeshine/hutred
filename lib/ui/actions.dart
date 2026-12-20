@@ -351,9 +351,9 @@ class AppActions {
       if (msg.contains('VideoUnavailable') || msg.contains('unavailable')) {
         toast(
             context,
-            'YouTube не отдал это видео. Оно может быть приватным, 18+ или '
-            'заблокированным в регионе. Если в браузере оно открывается — '
-            'обнови библиотеку: flutter pub upgrade youtube_explode_dart');
+            'YouTube не отдал это видео — оно может быть приватным, 18+ '
+            'или удалённым. Если в браузере открывается, попробуй ещё раз '
+            'через минуту');
       } else {
         toast(context, 'Не удалось добавить: $msg');
       }

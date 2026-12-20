@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://izkllkqilyspwxthssdc.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://hutred.netcraze.link; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hutred — музыка отовсюду</title>
@@ -66,7 +66,7 @@
   <p class="foot"><span>Hutred · сделано для себя и друзей</span><a href="https://t.me/qxincee" target="_blank" rel="noopener">Телеграм-канал</a><a href="https://github.com/whenuknowmeuseemeshine/hutred" target="_blank" rel="noopener">GitHub</a></p>
 </div>
 <script>
-const PUB = 'https://izkllkqilyspwxthssdc.supabase.co/storage/v1/object/public/releases';
+const PUB = 'https://hutred.netcraze.link/storage/v1/object/public/releases';
 const src = document.getElementById('src');
 src.textContent = PUB + '/sidestore.json';
 src.onclick = () => { navigator.clipboard?.writeText(src.textContent); src.textContent = 'Скопировано ✓'; setTimeout(() => src.textContent = PUB + '/sidestore.json', 1500); };

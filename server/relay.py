@@ -136,21 +136,20 @@ TYPES = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm", "opus": "
          "mp3": "audio/mpeg"}
 
 
-def _yt_cached(vid: str) -> str | None:
-    for p in glob.glob(os.path.join(YT_CACHE, f"{vid}.*")):
+def _yt_cached(key: str) -> str | None:
+    for p in glob.glob(os.path.join(YT_CACHE, f"{key}.*")):
         if not p.endswith((".part", ".ytdl", ".tmp")):
             return p
     return None
 
 
-def _yt_download(vid: str) -> str:
+def _yt_download(key: str, url: str, fmt: str) -> str:
     import yt_dlp  # только в venv домашнего сервера
 
     os.makedirs(YT_CACHE, exist_ok=True)
-
     opts = {
-        "format": "bestaudio[ext=m4a]/bestaudio[acodec^=opus]/bestaudio",
-        "outtmpl": os.path.join(YT_CACHE, "%(id)s.%(ext)s"),
+        "format": fmt,
+        "outtmpl": os.path.join(YT_CACHE, f"{key}.%(ext)s"),
         "quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True,
         "retries": 3, "socket_timeout": 20,
         "extractor_args": {"youtubepot-bgutilhttp": {"base_url": [POT_URL]}},
@@ -159,7 +158,7 @@ def _yt_download(vid: str) -> str:
     if proxy:
         opts["proxy"] = proxy
     cookies = None
-    if os.path.exists(YT_COOKIES):
+    if url.startswith("https://www.youtube.com/") and os.path.exists(YT_COOKIES):
         # yt-dlp дописывает cookies в файл — работаем с копией.
         fd, cookies = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
@@ -167,11 +166,11 @@ def _yt_download(vid: str) -> str:
         opts["cookiefile"] = cookies
     try:
         with yt_dlp.YoutubeDL(opts) as y:
-            y.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
+            y.extract_info(url, download=True)
     finally:
         if cookies:
             os.unlink(cookies)
-    path = _yt_cached(vid)
+    path = _yt_cached(key)
     if not path:
         raise RuntimeError("yt-dlp ничего не скачал")
     _yt_trim()
@@ -193,38 +192,58 @@ def _yt_trim() -> None:
             pass
 
 
-async def youtube(req: web.Request) -> web.StreamResponse:
+SC_ID = re.compile(r"^[0-9]{1,15}$")
+
+
+async def media(req: web.Request) -> web.StreamResponse:
+    """/yt?id=<видео YouTube> или /sc?id=<id трека SoundCloud>."""
     vid = req.query.get("id", "")
-    if not YT_ID.match(vid):
-        return web.Response(status=400, text="bad id")
+    if req.path == "/sc":
+        if not SC_ID.match(vid):
+            return web.Response(status=400, text="bad id")
+        key, url, fmt, kind = f"sc_{vid}", f"https://api.soundcloud.com/tracks/{vid}", "bestaudio", "sc"
+    else:
+        if not YT_ID.match(vid):
+            return web.Response(status=400, text="bad id")
+        key, url, kind = vid, f"https://www.youtube.com/watch?v={vid}", "yt"
+        fmt = "bestaudio[ext=m4a]/bestaudio[acodec^=opus]/bestaudio"
     token = req.headers.get("x-hutred-user") or req.query.get("t")
-    key = req.headers.get("apikey") or req.query.get("k")
-    if not await check_user(req.app, token, key):
+    apikey = req.headers.get("apikey") or req.query.get("k")
+    if not await check_user(req.app, token, apikey):
         stats["denied"] += 1
         return web.Response(status=401, text="sign in to Hutred")
-    stats["yt"] = stats.get("yt", 0) + 1
-    path = _yt_cached(vid)
-    if not path:
-        lock = _yt_locks.setdefault(vid, asyncio.Lock())
+    stats[kind] = stats.get(kind, 0) + 1
+    path = _yt_cached(key)
+    if path:
+        stats["cache_hits"] = stats.get("cache_hits", 0) + 1
+    else:
+        lock = _yt_locks.setdefault(key, asyncio.Lock())
         async with lock:
-            path = _yt_cached(vid)
+            path = _yt_cached(key)
             if not path:
                 try:
                     async with _yt_slots:
-                        path = await asyncio.wait_for(asyncio.to_thread(_yt_download, vid), 180)
+                        path = await asyncio.wait_for(asyncio.to_thread(_yt_download, key, url, fmt), 180)
                 except Exception as e:
-                    stats["yt_failed"] = stats.get("yt_failed", 0) + 1
+                    stats[f"{kind}_failed"] = stats.get(f"{kind}_failed", 0) + 1
                     msg = str(e).replace("\n", " ")[-300:] or type(e).__name__
-                    return web.Response(status=502, text=f"youtube: {msg}")
+                    stats["last_error"] = f"{kind} {vid}: {msg[-160:]}"
+                    return web.Response(status=502, text=f"{kind}: {msg}")
                 finally:
-                    _yt_locks.pop(vid, None)
+                    _yt_locks.pop(key, None)
     os.utime(path)  # для очистки кэша: слушали недавно
     ext = path.rsplit(".", 1)[-1]
     return web.FileResponse(path, headers={"Content-Type": TYPES.get(ext, "application/octet-stream"),
                                            "Cache-Control": "private, max-age=86400"})
 
 
+def _cache_info() -> tuple[int, float]:
+    files = [p for p in glob.glob(os.path.join(YT_CACHE, "*")) if os.path.isfile(p)]
+    return len(files), sum(os.path.getsize(p) for p in files) / 1e9
+
+
 async def health(_: web.Request) -> web.Response:
+    files, gb = await asyncio.to_thread(_cache_info)
     up = int(time.time() - stats["started"])
     return web.json_response({
         "ok": True,
@@ -235,6 +254,13 @@ async def health(_: web.Request) -> web.Response:
         "denied": stats["denied"],
         "yt": stats.get("yt", 0),
         "yt_failed": stats.get("yt_failed", 0),
+        "sc": stats.get("sc", 0),
+        "sc_failed": stats.get("sc_failed", 0),
+        "cache_hits": stats.get("cache_hits", 0),
+        "cache_files": files,
+        "cache_gb": round(gb, 2),
+        "cache_limit_gb": YT_CACHE_GB,
+        "last_error": stats.get("last_error"),
     })
 
 
@@ -257,7 +283,8 @@ def main() -> None:
     app.on_cleanup.append(on_stop)
     app.router.add_route("*", "/r", relay)
     app.router.add_get("/health", health)
-    app.router.add_get("/yt", youtube)
+    app.router.add_get("/yt", media)
+    app.router.add_get("/sc", media)
     web.run_app(app, host="127.0.0.1", port=8080, access_log=None)
 
 

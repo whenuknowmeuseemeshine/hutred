@@ -32,6 +32,8 @@ class PlayerService extends ChangeNotifier {
 
   /// Находит, где играть трек из Spotify (SoundCloud или YouTube).
   Future<Track?> Function(Track track)? resolveSpotify;
+  /// Последний поиск не дозвался ни до одного сервиса (нет связи, а не «нет трека»).
+  bool Function()? searchUnreachable;
   PlaybackSources? playbackSources;
 
   /// Ищет этот же трек в других местах (SoundCloud, другие загрузки
@@ -1083,9 +1085,11 @@ class PlayerService extends ChangeNotifier {
         debugPrint('[Playback] spotify matched ${found?.source.name ?? 'nothing'} '
             'after ${elapsed.elapsedMilliseconds} ms');
         if (found == null || found.source == TrackSource.spotify) {
-          throw Exception(youtubeAllowed()
-              ? 'не нашёл этот трек на SoundCloud и YouTube'
-              : 'нет на SoundCloud. Можно включить YouTube: Настройки → Сеть и YouTube');
+          throw Exception(searchUnreachable?.call() == true
+              ? 'нет связи с SoundCloud${youtubeAllowed() ? ' и YouTube' : ''} — проверь интернет или VPN'
+              : youtubeAllowed()
+                  ? 'не нашёл этот трек на SoundCloud и YouTube'
+                  : 'не нашёл этот трек на SoundCloud');
         }
         try {
           return await follow(found);

@@ -98,10 +98,11 @@ class HutredTheme {
   static bool get desktop =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
-  static ThemeData build(Color accent, BackgroundPreset bg, [String styleId = 'mono']) {
+  static ThemeData build(Color accent, BackgroundPreset bg, [String styleId = 'mono', bool live = false]) {
     final style = HutredStyle.byId(styleId);
     // У «Стекла» страницы прозрачные: под ними светящийся фон.
-    final page = style.glass ? Colors.transparent : bg.ink;
+    // Под стеклом и живым фоном «Моно» страницы прозрачные — фон рисуется ниже.
+    final page = style.glass || (style.mono && live) ? Colors.transparent : bg.ink;
     final panel = style.glass ? Colors.white.withValues(alpha: 0.04) : bg.surface;
     final scheme = ColorScheme.fromSeed(
       seedColor: accent,

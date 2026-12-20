@@ -692,10 +692,27 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       child: Column(children: [header, actions, columns]),
     );
 
+    // Плейлист связан с оригиналом: треки, добавленные вручную, помечаем —
+    // синхронизация их не трогает.
+    final fromSource = playlist != null && playlist.isLinked
+        ? (playlist.sourceKeys?.values.toSet() ?? const <String>{})
+        : null;
+    bool ownTrack(Track t) => fromSource != null && !fromSource.contains(t.id);
+
     Widget tile(int i) => TrackTile(
           key: ValueKey(tracks[i].id),
           track: tracks[i],
           number: i + 1,
+          trailingAction: ownTrack(tracks[i])
+              ? Tooltip(
+                  message: 'Добавлен вами — при обновлении из оригинала останется',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(Ic.person_outline,
+                        size: 16, color: scheme.onSurface.withValues(alpha: 0.45)),
+                  ),
+                )
+              : null,
           inFavorites: playlist == null,
           onTap: () => player.playTracks(tracks, start: i),
           // В «Любимых треках» «убрать» снимает ♥ — трек остаётся в медиатеке.
