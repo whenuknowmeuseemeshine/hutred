@@ -132,6 +132,8 @@ async def on_start(app: web.Application) -> None:
     app["session"] = ClientSession(
         connector=TCPConnector(limit=200, ttl_dns_cache=300),
         auto_decompress=False,
+        # HTTPS_PROXY из окружения — выход в интернет через VLESS (домашний сервер).
+        trust_env=True,
     )
 
 
