@@ -89,9 +89,27 @@ class SoundcloudSource {
       if (res.statusCode != 200) {
         throw Exception('SoundCloud ответил ${res.statusCode}');
       }
-      return jsonDecode(utf8.decode(res.bodyBytes));
+      final json = jsonDecode(utf8.decode(res.bodyBytes));
+      // Треки, закрытые в стране пользователя (policy BLOCK — частое дело для
+      // релизов через лейблы), через посредника с зарубежным выходом открыты.
+      // Переключаем SoundCloud на посредника до конца запуска и повторяем.
+      final probe = Uri.https(_api, path);
+      if (_hasRegionBlock(json) && HutredRelay.available && !HutredRelay.via(probe)) {
+        debugPrint('[SoundCloud] часть треков закрыта в этой стране — дальше через посредника');
+        HutredRelay.markBlocked(probe);
+        attempt--;
+        continue;
+      }
+      return json;
     }
     throw Exception('SoundCloud не принял ключ клиента');
+  }
+
+  static bool _hasRegionBlock(dynamic json) {
+    bool blocked(dynamic t) => t is Map && t['policy'] == 'BLOCK';
+    if (blocked(json)) return true;
+    final items = json is Map ? json['collection'] : null;
+    return items is List && items.any(blocked);
   }
 
   /// Поиск с подгрузкой следующих страниц.
