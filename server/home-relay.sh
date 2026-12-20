@@ -9,7 +9,8 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 REPO="https://raw.githubusercontent.com/whenuknowmeuseemeshine/hutred/main/server"
-SUPABASE_URL="https://izkllkqilyspwxthssdc.supabase.co"
+# Свой Supabase (этап 3) — если уже стоит, иначе облачный.
+SUPABASE_URL=$(cat /etc/hutred/supabase_url 2>/dev/null || echo "https://izkllkqilyspwxthssdc.supabase.co")
 DIR=/opt/hutred
 CONF=/etc/hutred
 
@@ -131,14 +132,32 @@ curl -fs -m 5 http://127.0.0.1:8080/health >/dev/null && echo "Посредни�
 
 # ---------------------------------------------------------------- 5. HTTPS
 step "5/5 HTTPS (сертификат Let's Encrypt)"
-cat > /etc/caddy/Caddyfile <<CADDY
+if [ -f /opt/hutred/supabase/.env ]; then
+  # Свой Supabase: /r и /health — посредник, остальное — Supabase.
+  cat > /etc/caddy/Caddyfile <<CADDY
 $DOMAIN {
-	encode zstd gzip
+	handle /r {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+		}
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}
+CADDY
+else
+  cat > /etc/caddy/Caddyfile <<CADDY
+$DOMAIN {
 	reverse_proxy 127.0.0.1:8080 {
 		flush_interval -1
 	}
 }
 CADDY
+fi
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || die "Ошибка в Caddyfile"
 systemctl enable -q caddy
 systemctl restart caddy
