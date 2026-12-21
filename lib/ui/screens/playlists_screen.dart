@@ -727,9 +727,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     Future<void> pickSort() async {
       final v = await showHSheet<_PSort>(context, items: [
         HMenuItem(_PSort.custom, Ic.reorder, playlist == null ? 'Сначала новые' : 'Свой порядок'),
-        const HMenuItem(_PSort.title, Ic.sort_by_alpha, 'По названию'),
-        const HMenuItem(_PSort.artist, Ic.person_outline, 'По исполнителю'),
-        const HMenuItem(_PSort.recent, Ic.schedule, 'Недавно добавленные'),
+        HMenuItem(_PSort.title, Ic.sort_by_alpha, 'По названию'),
+        HMenuItem(_PSort.artist, Ic.person_outline, 'По исполнителю'),
+        HMenuItem(_PSort.recent, Ic.schedule, 'Недавно добавленные'),
       ]);
       if (v != null && mounted) setState(() => _sort = v);
     }
@@ -744,12 +744,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             subtitle: tracksWord(all.length),
           ),
           items: [
-            const HMenuItem('share', Ic.ios_share, 'Поделиться ссылкой'),
-            if (!playlist.isFollowed) const HMenuItem('edit', Ic.edit_outlined, 'Изменить: название, описание, обложка'),
+            HMenuItem('share', Ic.ios_share, 'Поделиться ссылкой'),
+            if (!playlist.isFollowed) HMenuItem('edit', Ic.edit_outlined, 'Изменить: название, описание, обложка'),
             if (!playlist.isFollowed)
               HMenuItem('sync', playlist.isLinked ? Ic.cloud_sync_outlined : Ic.link,
                   playlist.isLinked ? 'Обновляется из ${playlist.sourceName}' : 'Обновлять из Spotify'),
-            if (playlist.isFollowed) const HMenuItem('unfollow', Ic.remove_circle_outline, 'Убрать из моих плейлистов'),
+            if (playlist.isFollowed) HMenuItem('unfollow', Ic.remove_circle_outline, 'Убрать из моих плейлистов'),
           ]);
       if (!mounted || v == null) return;
       switch (v) {
