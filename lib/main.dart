@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -543,7 +544,7 @@ class HutredApp extends StatelessWidget {
             child: child!,
           );
         }
-        if (HutredTheme.desktop) child = _UiScale(scale: settings.uiScale, child: child!);
+        child = _UiScale(scale: settings.uiScale, child: child!);
         if (!HutredTheme.desktop) {
           // Как в Spotify и iOS: начал листать — клавиатура убирается сама.
           child = NotificationListener<ScrollStartNotification>(
@@ -605,7 +606,14 @@ class _UiScale extends StatelessWidget {
       // Авто: по ширине и высоте окна, чтобы во весь экран на большом
       // мониторе интерфейс заполнял его, а не терялся посередине.
       final auto = [box.maxWidth / 1440, box.maxHeight / 840].reduce((a, b) => a < b ? a : b);
-      final s = scale > 0 ? scale : auto.clamp(1.0, 1.6).toDouble();
+      // Телефон: «Авто» нет, 0 — обычный размер. Крупнее — только пока
+      // остаётся 320 точек в ширину, иначе строкам не хватит места.
+      final s = !HutredTheme.desktop
+          ? math.min(scale > 0 ? scale.clamp(0.8, 1.2).toDouble() : 1.0,
+              math.max(1.0, math.min(box.maxWidth, box.maxHeight) / 320))
+          : scale > 0
+              ? scale
+              : auto.clamp(1.0, 1.6).toDouble();
       if ((s - 1).abs() < 0.01 || !box.hasBoundedWidth || !box.hasBoundedHeight) return child;
       final size = Size(box.maxWidth / s, box.maxHeight / s);
       return MediaQuery(
