@@ -1069,6 +1069,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
               : null,
           inFavorites: playlist == null,
           onTap: () => player.playTracks(tracks, start: i),
+          // Телефон: смахнул влево — трек уходит из любимых (внизу «Вернуть»).
+          onSwipeRemove: playlist == null ? () => store.unlike(tracks[i]) : null,
           // В «Любимых треках» «убрать» снимает ♥ — трек остаётся в медиатеке.
           onRemoveFromPlaylist: playlist == null
               ? () => store.toggleFavorite(tracks[i].id)

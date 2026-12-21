@@ -55,8 +55,8 @@ class TrackTile extends StatelessWidget {
     this.onSwipeRemove,
   });
 
-  /// На телефоне: смахнул вправо — трек удаляется (в медиатеке).
-  /// Тогда «Играть следующим» — смахиванием влево.
+  /// На телефоне: смахнул влево — трек уходит из любимых
+  /// (медиатека и «Любимые треки»). Вправо — всегда «Играть следующим».
   final VoidCallback? onSwipeRemove;
 
   /// Номер в списке: на компьютере в стиле «Моно»/«Резкий» строка
@@ -318,7 +318,7 @@ class TrackTile extends StatelessWidget {
       )),
     );
     // На телефоне: смахни трек вправо — он заиграет следующим (как в Spotify).
-    // В медиатеке вправо — удалить, а «следующим» — влево.
+    // Влево — убрать из любимых (там, где это любимые треки).
     return desktop
         ? tile
         : SwipeToPlayNext(track: track, onRemove: onSwipeRemove, child: tile);
@@ -780,8 +780,8 @@ class _DownloadMark extends StatelessWidget {
 
 
 /// Смахивание строки трека вбок.
-/// Без [onRemove]: вправо — «Играть следующим».
-/// С [onRemove] (медиатека): вправо — удалить, влево — «Играть следующим».
+/// Вправо — «Играть следующим».
+/// Влево — удалить, если задан [onRemove] (любимые треки).
 class SwipeToPlayNext extends StatefulWidget {
   const SwipeToPlayNext({super.key, required this.track, required this.child, this.onRemove});
   final Track track;
@@ -806,9 +806,6 @@ class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProv
   double _to = 0;
 
   bool get _canRemove => widget.onRemove != null;
-
-  /// В какую сторону «Играть следующим»: +1 вправо, −1 влево.
-  double get _nextSide => _canRemove ? -1 : 1;
 
   @override
   void dispose() {
@@ -839,18 +836,18 @@ class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProv
     final armed = _armed;
     final right = _dx > 0;
     _armed = false;
-    if (armed && right && _canRemove) {
-      // Строка уезжает вправо, потом трек удаляется (внизу — «Вернуть»).
+    if (armed && !right && _canRemove) {
+      // Строка уезжает влево, потом трек удаляется (внизу — «Вернуть»).
       _removing = true;
       try {
-        await _animate(context.size?.width ?? 400).orCancel;
+        await _animate(-(context.size?.width ?? 400)).orCancel;
       } on TickerCanceled {
         return;
       }
       widget.onRemove!();
       return;
     }
-    if (armed && (right ? 1 : -1) == _nextSide) {
+    if (armed && right) {
       final player = context.read<PlayerService>();
       await player.playNext(widget.track);
       if (mounted) AppActions.toast(context, 'Заиграет следующим: ${widget.track.title}');
@@ -871,7 +868,7 @@ class _SwipeToPlayNextState extends State<SwipeToPlayNext> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final toRemove = _dx > 0 && _canRemove;
+    final toRemove = _dx < 0 && _canRemove;
     final color = toRemove
         ? const Color(0xFFB4232A).withValues(alpha: _armed || _removing ? 1 : 0.6)
         : (_armed ? scheme.primary : scheme.primary.withValues(alpha: 0.45));

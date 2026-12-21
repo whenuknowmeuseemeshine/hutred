@@ -260,7 +260,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   /// Медиатека = любимые треки (как в Spotify).
-  /// Смахнул трек вправо — он уходит из медиатеки (внизу «Вернуть»).
+  /// Смахнул трек влево — он уходит из медиатеки (внизу «Вернуть»).
   /// Только во вкладке треков: в «Скачанных» строка после этого осталась бы.
   VoidCallback? _swipeRemove(Track t) => _tab == _Tab.tracks
       ? () => context.read<LibraryStore>().unlike(t)
