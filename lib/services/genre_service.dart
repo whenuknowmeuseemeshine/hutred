@@ -151,7 +151,7 @@ class GenreService extends ChangeNotifier {
     add(has(['cloud', 'клауд']), 'Клауд');
     add(has(['trap', 'трэп', 'треп']), 'Трэп');
     add(has(['rap', 'hip', 'рэп', 'реп', 'хип']), 'Рэп');
-    add(has(['r&b', 'rnb', 'r'n'b', 'soul', 'рнб']), 'R&B');
+    add(has(['r&b', 'rnb', 'soul', 'рнб']), 'R&B');
     add(has(['punk', 'панк']), 'Панк');
     add(has(['metal', 'метал']), 'Метал');
     add(has(['rock', 'рок']) && !g.contains('rocket'), 'Рок');
