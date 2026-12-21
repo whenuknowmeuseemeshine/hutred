@@ -244,7 +244,7 @@ class _LookSections extends StatelessWidget {
           ),
         ],
       ])),
-      if (HutredTheme.desktop) divided(labeled('Масштаб', const _ScaleSlider())),
+      divided(labeled('Масштаб', const _ScaleSlider())),
     ]);
 
     // ---------- Вкладки ----------
@@ -336,7 +336,8 @@ class _Swatch2 extends StatelessWidget {
   }
 }
 
-/// Масштаб интерфейса: ползунок 100–150 % и «Авто».
+/// Масштаб интерфейса: на компьютере ползунок 100–150 % и «Авто»,
+/// на телефоне 80–120 % и «Сброс».
 class _ScaleSlider extends StatefulWidget {
   const _ScaleSlider();
 
@@ -351,8 +352,17 @@ class _ScaleSliderState extends State<_ScaleSlider> {
   Widget build(BuildContext context) {
     final s = context.watch<SettingsStore>();
     final k = Sk.of(context);
+    final phone = !HutredTheme.desktop;
     final auto = s.uiScale == 0 && _drag == null;
-    final v = _drag ?? (s.uiScale == 0 ? 1.0 : s.uiScale.clamp(1.0, 1.5));
+    final lo = phone ? 0.8 : 1.0;
+    var hi = 1.5;
+    if (phone) {
+      // Узкий телефон: крупнее, чем помещается, выбрать нельзя (см. _UiScale).
+      final view = View.of(context);
+      final side = view.physicalSize.shortestSide / view.devicePixelRatio;
+      hi = ((side / 320).clamp(1.0, 1.2) * 20 + 0.001).floor() / 20;
+    }
+    final v = (_drag ?? (s.uiScale == 0 ? 1.0 : s.uiScale)).clamp(lo, hi);
     return Row(children: [
       Text('A', style: TextStyle(fontSize: 12, color: k.muted)),
       Expanded(
@@ -368,9 +378,9 @@ class _ScaleSliderState extends State<_ScaleSlider> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Slider(
-              min: 1.0,
-              max: 1.5,
-              divisions: 10,
+              min: lo,
+              max: hi,
+              divisions: ((hi - lo) * 20).round(),
               value: v.toDouble(),
               onChanged: (x) => setState(() => _drag = x),
               // Применяем, когда отпустили: весь интерфейс перестраивается.
@@ -385,11 +395,14 @@ class _ScaleSliderState extends State<_ScaleSlider> {
       Text('A', style: TextStyle(fontSize: 18, color: k.muted)),
       SizedBox(
         width: 56,
-        child: Text(auto ? 'Авто' : '${(v * 100).round()}%',
+        child: Text(auto && !phone ? 'Авто' : '${(v * 100).round()}%',
             textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
       ),
       const SizedBox(width: 8),
-      SkChip('Авто', height: 28, selected: auto, onTap: () => s.uiScale = 0),
+      if (!phone)
+        SkChip('Авто', height: 28, selected: auto, onTap: () => s.uiScale = 0)
+      else if (!auto)
+        SkChip('Сброс', height: 28, onTap: () => s.uiScale = 0),
     ]);
   }
 }

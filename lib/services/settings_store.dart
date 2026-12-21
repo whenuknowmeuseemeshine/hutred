@@ -239,7 +239,8 @@ class SettingsStore extends ChangeNotifier {
     _save();
   }
 
-  /// Масштаб интерфейса на компьютере: 0 — сам по размеру окна.
+  /// Масштаб интерфейса: 0 — на компьютере сам по размеру окна,
+  /// на телефоне обычный размер (100 %). Свой на каждом устройстве.
   double get uiScale => _uiScale;
   set uiScale(double v) {
     _uiScale = v;

@@ -153,6 +153,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+          if (!HutredTheme.desktop)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: SkGap(gap: 8, children: [
+                Text('Масштаб', style: TextStyle(color: HutredTheme.muted, fontSize: 13)),
+                _ScaleSlider(),
+              ]),
+            ),
           if (SettingsStore.supportsPhoneRotation) const _PhoneRotationTile(),
           const _Section('Акцентный цвет'),
           Padding(
