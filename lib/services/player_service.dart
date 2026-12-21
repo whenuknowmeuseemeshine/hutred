@@ -712,6 +712,7 @@ class PlayerService extends ChangeNotifier {
     }
     final token = ++_loadToken;
     _loading = true;
+    HutredRelay.maybeRecheck();
     _needsPlaybackRetry = false;
     _intent = null;
     _playedFromFile = false;
