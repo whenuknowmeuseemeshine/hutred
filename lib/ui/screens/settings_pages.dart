@@ -25,7 +25,7 @@ const _pageSubtitles = {
   'Discord': 'Друзья в Discord видят, что ты слушаешь',
   'Загрузки и кэш': 'Что лежит на диске и сколько места занимает',
   'Обновления': 'Версия и как Hutred живёт на компьютере',
-  'Админ': 'Общие ключи раздаются всем пользователям Hutred автоматически',
+  'Админ': 'Общие ключи, сервер, сеть и YouTube — для всех пользователей Hutred',
 };
 
 Color _hashColor(String s) {
@@ -1437,41 +1437,7 @@ class _NetPage extends StatelessWidget {
 
     final noVpn = SkCard(
       child: SkGap(gap: 12, children: [
-        const SkCap('Без VPN'),
-        ValueListenableBuilder<String>(
-          valueListenable: DpiBypass.status,
-          builder: (_, st, __) => SkRow(
-            title: 'Обход блокировок',
-            sub: 'Как zapret, только для Hutred',
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                s.dpiBypass
-                    ? (s.dnsOnly ? 'Только DNS' : 'Способ: ${DpiBypass.strategyLabel(s.dpiStrategy ?? 'split').toLowerCase()}')
-                    : 'Выкл',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: s.dpiBypass ? k.ok : k.muted),
-              ),
-              const SizedBox(width: 12),
-              SkToggle(value: s.dpiBypass, onChanged: (v) => s.dpiBypass = v),
-            ]),
-          ),
-        ),
-        SkRow(
-          title: 'Только безопасный DNS',
-          sub: 'Мягкий режим через 1.1.1.1',
-          trailing: SkToggle(
-              value: s.dnsOnly, onChanged: s.dpiBypass ? (v) => s.dnsOnly = v : null),
-        ),
-        if (s.dpiBypass && !s.dnsOnly) const _DpiStrategies(),
-        ValueListenableBuilder<bool>(
-          valueListenable: DpiBypass.zapretRunning,
-          builder: (_, z, __) => !z
-              ? const SizedBox.shrink()
-              : Text('Запущен zapret — он уже обходит блокировки, встроенный обход отключён',
-                  style: k.small),
-        ),
+        const SkCap('Сервер Hutred'),
         SkRow(
           title: 'Сервер Hutred',
           sub: 'Когда трек не открывается',
@@ -1489,11 +1455,6 @@ class _NetPage extends StatelessWidget {
             value: s.relayMode,
             onChanged: (v) => s.relayMode = v,
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SkButton('Проверить связь',
-              primary: true, height: 38, onTap: () => showNetCheck(context)),
-        ),
       ]),
     );
 
@@ -2410,6 +2371,8 @@ class _AdminPageState extends State<_AdminPage> {
         stat('${jam.onlineCount}', 'в сети сейчас'),
         stat('${jam.onLatest(latest)}', 'в сети на сборке $latest'),
       ]),
+      // Сеть и YouTube — теперь здесь: обычные пользователи их не видят.
+      const _NetPage(),
       SkCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.only(bottom: 8), child: SkCap('Общие ключи')),

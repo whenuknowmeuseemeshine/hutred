@@ -638,6 +638,18 @@ class PlayerService extends ChangeNotifier {
     await playTracks(tracks, start: _shuffle ? Random().nextInt(tracks.length) : 0);
   }
 
+  /// Кнопка «перемешать» у списка (медиатека, плейлист), как в Spotify:
+  /// играет другой список — сразу включаем этот вперемешку; играет этот —
+  /// переключаем: перемешать → перемешать с рекомендациями → по порядку.
+  Future<void> shuffleList(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    if (!isFrom(tracks)) {
+      _smart = false;
+      return shufflePlay(tracks);
+    }
+    toggleShuffle();
+  }
+
   Future<void> shufflePlay(List<Track> tracks) async {
     if (tracks.isEmpty) return;
     _shuffle = true;

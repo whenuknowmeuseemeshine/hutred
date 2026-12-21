@@ -51,35 +51,39 @@ class AppActions {
                         TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               ),
             ),
-            ListTile(
-              leading: Icon(Ic.smart_display_outlined),
-              title: const Text('С YouTube'),
-              subtitle: const Text(
-                  'Видео или плейлист по ссылке · доступно офлайн'),
-              onTap: () {
-                Navigator.pop(sheet);
-                addUrlDialog(context, youtube: true);
-              },
-            ),
-            ListTile(
-              leading: Icon(Ic.audio_file_outlined),
-              title: Text(ImportService.isDesktop ? 'Файлы или папка' : 'Аудиофайлы'),
-              subtitle: Text(ImportService.isDesktop
-                  ? 'Отдельные треки или целая папка с подпапками'
-                  : 'mp3, flac, m4a, ogg, wav и другие'),
-              onTap: () {
-                Navigator.pop(sheet);
-                addFromDevice(context);
-              },
-            ),
-            ListTile(
-              leading: Icon(Ic.link),
-              title: const Text('По ссылке'),
-              subtitle: const Text('SoundCloud, mp3, интернет-радио и другие ссылки'),
-              onTap: () {
-                Navigator.pop(sheet);
-                addUrlDialog(context);
-              },
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(children: [
+                _AddOption(
+                  icon: Ic.smart_display_outlined,
+                  title: 'С YouTube',
+                  subtitle: 'Видео или плейлист по ссылке · доступно офлайн',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    addUrlDialog(context, youtube: true);
+                  },
+                ),
+                _AddOption(
+                  icon: Ic.audio_file_outlined,
+                  title: ImportService.isDesktop ? 'Файлы или папка' : 'Аудиофайлы',
+                  subtitle: ImportService.isDesktop
+                      ? 'Отдельные треки или целая папка с подпапками'
+                      : 'mp3, flac, m4a, ogg, wav и другие',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    addFromDevice(context);
+                  },
+                ),
+                _AddOption(
+                  icon: Ic.link,
+                  title: 'По ссылке',
+                  subtitle: 'SoundCloud, Spotify, mp3, интернет-радио',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    addUrlDialog(context);
+                  },
+                ),
+              ]),
             ),
             const SizedBox(height: 8),
           ],
@@ -100,18 +104,17 @@ class AppActions {
       builder: (d) => Dialog(
         insetPadding: const EdgeInsets.all(24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
+          constraints: const BoxConstraints(maxWidth: 460),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(children: [
                   const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text('Добавить музыку',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  Expanded(
+                    child: Text('Добавить музыку', style: HutredStyle.of(d).display(22)),
                   ),
                   IconButton(
                     tooltip: 'Закрыть',
@@ -621,7 +624,7 @@ class AppActions {
 
 
 /// Строчка в окошке «Добавить музыку» на компьютере.
-class _AddOption extends StatelessWidget {
+class _AddOption extends StatefulWidget {
   const _AddOption({
     required this.icon,
     required this.title,
@@ -635,35 +638,65 @@ class _AddOption extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_AddOption> createState() => _AddOptionState();
+}
+
+/// Пункт «Добавить музыку» в духе Spotify: круглая плашка со значком,
+/// крупное название, подпись и стрелка; подсветка при наведении и нажатии.
+class _AddOptionState extends State<_AddOption> {
+  bool _hover = false;
+  bool _down = false;
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 22, color: scheme.onSurface),
+    final st = HutredStyle.of(context);
+    final bg = Colors.white.withValues(alpha: _down ? 0.10 : _hover ? 0.06 : 0);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = _down = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTap: () {
+          setState(() => _down = false);
+          widget.onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(st.sharp ? 0 : 14),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(subtitle,
-                    style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant)),
-              ],
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.09),
+                shape: st.sharp ? BoxShape.rectangle : BoxShape.circle,
+              ),
+              child: Icon(widget.icon, size: 22, color: Colors.white),
             ),
-          ),
-        ]),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.title,
+                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(widget.subtitle,
+                      style: const TextStyle(fontSize: 13, color: HutredTheme.muted, height: 1.3)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Ic.chevron_right, size: 20, color: HutredTheme.muted),
+          ]),
+        ),
       ),
     );
   }

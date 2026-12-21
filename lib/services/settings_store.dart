@@ -394,10 +394,9 @@ class SettingsStore extends ChangeNotifier {
   /// Обход блокировок (как zapret) для трафика Hutred.
   /// По умолчанию включён, если похоже, что компьютер в России
   /// (русский язык системы и московское время).
-  bool get dpiBypass =>
-      _dpiBypass ??
-      (Platform.localeName.toLowerCase().contains('ru') &&
-          DateTime.now().timeZoneOffset == const Duration(hours: 3));
+  /// Встроенный обход блокировок больше не нужен: из России музыку достаёт
+  /// сервер Hutred. Выключен у всех (настройку убрали).
+  bool get dpiBypass => false;
   set dpiBypass(bool v) {
     _dpiBypass = v;
     _save();

@@ -194,15 +194,46 @@ class HutredTheme {
         unselectedLabelTextStyle:
             const TextStyle(color: muted, fontWeight: FontWeight.w500, fontSize: 14),
       ),
+      // Окна и шторки как в iOS/Spotify: крупное скругление, тонкая рамка,
+      // заголовок «дисплейным» шрифтом, без материального «подъёма».
       dialogTheme: DialogThemeData(
-        backgroundColor: bg.raised,
+        backgroundColor: style.glass ? const Color(0xF0101A1E) : const Color(0xFF181818),
         surfaceTintColor: Colors.transparent,
-        shape: round12,
-        elevation: 12,
+        shape: style.sharp
+            ? RoundedRectangleBorder(side: BorderSide(color: Colors.white.withValues(alpha: 0.12)))
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.07))),
+        elevation: 0,
+        titleTextStyle: style.display(21).copyWith(color: text),
+        contentTextStyle: const TextStyle(fontSize: 14.5, height: 1.45, color: Color(0xFFCFCFCF)),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: bg.surface,
+        backgroundColor: const Color(0xFF181818),
         surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: const Color(0xFF181818),
+        elevation: 0,
+        modalElevation: 0,
+        showDragHandle: true,
+        dragHandleColor: Colors.white.withValues(alpha: 0.25),
+        dragHandleSize: const Size(36, 4),
+        shape: style.sharp
+            ? const RoundedRectangleBorder()
+            : const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(style.sharp ? 0 : 5)),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.4), width: 1.5),
+        fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? text : Colors.transparent),
+        checkColor: const WidgetStatePropertyAll(Colors.black),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: style.mono ? text : accent,
+        linearTrackColor: Colors.white.withValues(alpha: 0.1),
+        circularTrackColor: Colors.transparent,
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: bg.raised,
@@ -234,10 +265,14 @@ class HutredTheme {
           hoverColor: Colors.white.withValues(alpha: 0.08),
         ),
       ),
+      // Главная кнопка — белая «таблетка» с чёрным текстом, как в Spotify.
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: style.buttonShape,
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          backgroundColor: style.mono ? text : accent,
+          foregroundColor: style.mono ? Colors.black : onAccent(accent),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -248,7 +283,12 @@ class HutredTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(shape: style.buttonShape),
+        style: TextButton.styleFrom(
+          shape: style.buttonShape,
+          foregroundColor: text,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) =>
@@ -301,8 +341,13 @@ class HutredTheme {
         width: desktop ? 420 : null,
       ),
       listTileTheme: ListTileThemeData(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         shape: round8,
+        iconColor: const Color(0xFFBDBDBD),
+        minLeadingWidth: 28,
+        titleTextStyle: TextStyle(
+            fontFamily: style.font, fontSize: 15, fontWeight: FontWeight.w600, color: text),
+        subtitleTextStyle: TextStyle(fontFamily: style.font, fontSize: 13, height: 1.35, color: muted),
       ),
       cardTheme: CardThemeData(
         color: style.glass ? Colors.white.withValues(alpha: 0.06) : bg.raised,

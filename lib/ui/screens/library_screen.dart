@@ -501,7 +501,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           tooltip: !player.shuffle
               ? 'Перемешивание выключено'
               : (player.smartShuffle ? 'Перемешивание с рекомендациями' : 'Перемешивание включено'),
-          onPressed: player.toggleShuffle,
+          onPressed: () => player.shuffleList(tracks),
           icon: ShuffleIcon(on: player.shuffle, smart: player.smartShuffle, size: 24),
         ),
         const SizedBox(width: 6),
@@ -1024,11 +1024,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: EdgeInsets.fromLTRB(pad.left, 0, pad.right, 10),
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         for (final e in labels.entries)
-          ChoiceChip(
-            label: Text(e.value),
-            selected: _dl == e.key,
-            showCheckmark: false,
-            onSelected: (_) => setState(() => _dl = e.key),
+          GestureDetector(
+            onTap: () => setState(() => _dl = e.key),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _dl == e.key ? Colors.white : Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(HutredStyle.of(context).sharp ? 0 : 17),
+                ),
+                child: Text(e.value,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _dl == e.key ? Colors.black : Colors.white)),
+              ),
+            ),
           ),
       ]),
     );

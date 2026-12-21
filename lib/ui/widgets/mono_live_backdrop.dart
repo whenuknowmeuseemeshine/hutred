@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -37,6 +38,7 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
   double _level = -1;
   double _kick = 0;
   double _sinceRefresh = 0;
+  final _bars = _Bars();
   bool _still = false;
 
   @override
@@ -91,8 +93,7 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
       _sinceRefresh = 0;
       unawaited(AudioLevels.refresh());
     }
-    // ~30 кадров в секунду: фону больше не нужно, а батарея и игры скажут спасибо.
-    if (_t - _clock.value >= 1 / 30) _clock.value = _t;
+    _clock.value = _t;
   }
 
   @override
@@ -109,7 +110,8 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
       child: Stack(children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: CustomPaint(painter: _LivePainter(_clock, () => _energy, () => (_level, _kick))),
+            child: CustomPaint(
+                painter: _LivePainter(_clock, () => _energy, () => (_level, _kick), _bars)),
           ),
         ),
         Positioned.fill(child: widget.child),
@@ -119,7 +121,8 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
 }
 
 class _LivePainter extends CustomPainter {
-  _LivePainter(this.clock, this.energy, this.music) : super(repaint: clock);
+  _LivePainter(this.clock, this.energy, this.music, this.bars) : super(repaint: clock);
+  final _Bars bars;
   final ValueNotifier<double> clock;
   final double Function() energy;
   final (double, double) Function() music;
@@ -153,35 +156,24 @@ class _LivePainter extends CustomPainter {
       canvas.drawCircle(center, radius, paint);
     }
 
-    // Эквалайзер внизу: столбики ~ каждые 14 px, высота до трети экрана.
+    // Эквалайзер внизу, как на сайте: столбики ~ каждые 14 px.
     final e = energy();
     final (lvl, kick) = music();
-    final real = lvl >= 0;
-    final zone = size.height * 0.34;
-    final count = (size.width / 14).clamp(16, 120).round();
+    // На телефоне снизу меню и мини-плеер — зона выше, чтобы столбики были видны.
+    final zone = size.height * (size.width < 700 ? 0.6 : 0.46);
+    final count = (size.width / 14).clamp(16, 140).round();
     const gap = 6.0;
     final w = (size.width - gap * (count + 1)) / count;
     if (w <= 0) return;
+    final heights = bars.step(t, count, e, lvl, kick);
     final paint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Colors.white.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0)],
+        colors: [Colors.white.withValues(alpha: 0.15), Colors.white.withValues(alpha: 0.02)],
       ).createShader(Rect.fromLTWH(0, size.height - zone, size.width, zone));
     for (var i = 0; i < count; i++) {
-      // Несколько синусов с разными частотами — похоже на живой спектр.
-      final a = math.sin(t * 2.1 + i * 0.55) * 0.5 + 0.5;
-      final b = math.sin(t * 3.7 + i * 1.31 + 1.7) * 0.5 + 0.5;
-      final c = math.sin(t * 0.9 + i * 0.21) * 0.5 + 0.5;
-      final shape = 0.45 * a + 0.35 * b + 0.2 * c;
-      // По треку: общая высота — громкость, удары подбрасывают середину.
-      final center = 1 - ((i / (count - 1)) - 0.5).abs() * 1.2;
-      final active = real
-          ? 0.06 + 0.86 * (lvl * (0.35 + 0.65 * shape)) + 0.25 * kick * center * b
-          : 0.12 + 0.78 * shape;
-      // На паузе — низкие, едва дышащие.
-      final idle = 0.08 + 0.04 * c;
-      final h = zone * (idle + (active.clamp(0.0, 1.0) - idle) * e);
+      final h = zone * heights[i];
       final x = gap + i * (w + gap);
       canvas.drawRRect(
         RRect.fromRectAndCorners(Rect.fromLTWH(x, size.height - h, w, h),
@@ -193,4 +185,48 @@ class _LivePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LivePainter old) => false;
+}
+
+
+/// Высоты столбиков с «инерцией», как в анализаторах звука: вверх — быстро,
+/// вниз — плавно (атака и спад), соседние столбики сглажены между собой.
+/// Считается по реальному времени кадра, поэтому одинаково плавно при любой
+/// частоте кадров.
+class _Bars {
+  Float64List _h = Float64List(0);
+  Float64List _tmp = Float64List(0);
+  double _last = -1;
+
+  Float64List step(double t, int count, double energy, double lvl, double kick) {
+    if (_h.length != count) {
+      _h = Float64List(count)..fillRange(0, count, 0.5);
+      _tmp = Float64List(count);
+    }
+    final dt = _last < 0 ? 0.016 : (t - _last).clamp(0.0, 0.1);
+    _last = t;
+    final real = lvl >= 0;
+    for (var i = 0; i < count; i++) {
+      // Плавные «волны» по ширине: медленные синусы, без дёрганья.
+      final a = math.sin(t * 1.7 + i * 0.37) * 0.5 + 0.5;
+      final b = math.sin(t * 2.9 + i * 0.83 + 1.7) * 0.5 + 0.5;
+      final c = math.sin(t * 0.6 + i * 0.13) * 0.5 + 0.5;
+      final shape = 0.5 * a + 0.3 * b + 0.2 * c;
+      final center = 1 - ((i / (count - 1)) - 0.5).abs() * 1.4;
+      // Под музыкой: от 55% до 100% зоны; удары подбрасывают середину.
+      final playing = real
+          ? 0.55 + 0.32 * lvl * (0.4 + 0.6 * shape) + 0.18 * kick * center.clamp(0.0, 1.0) * b
+          : 0.55 + 0.3 * shape;
+      // На паузе — ровные, чуть дышащие.
+      final idle = 0.5 + 0.05 * c;
+      _tmp[i] = idle + (playing - idle) * energy;
+    }
+    for (var i = 0; i < count; i++) {
+      // Соседи сглаживают друг друга — получается волна, а не «расчёска».
+      final l = _tmp[i > 0 ? i - 1 : i], r = _tmp[i < count - 1 ? i + 1 : i];
+      final target = (0.25 * l + 0.5 * _tmp[i] + 0.25 * r).clamp(0.0, 1.0);
+      final speed = target > _h[i] ? 14.0 : 4.0; // атака / спад
+      _h[i] += (target - _h[i]) * (1 - math.exp(-speed * dt));
+    }
+    return _h;
+  }
 }

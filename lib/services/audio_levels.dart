@@ -81,9 +81,12 @@ class AudioLevels {
     }
     // Файл ещё докачивается — кадры покрывают только начало трека.
     final total = level.length;
-    final i = (pos.inMilliseconds / duration.inMilliseconds * _framesFor(duration, total)).floor();
-    if (i < 0 || i >= total) return null;
-    return (level[i], kick[i]);
+    final f = pos.inMilliseconds / duration.inMilliseconds * _framesFor(duration, total);
+    final i = f.floor();
+    if (i < 0 || i >= total - 1) return null;
+    // Между кадрами — плавно, без ступенек.
+    final k = f - i;
+    return (level[i] + (level[i + 1] - level[i]) * k, kick[i] + (kick[i + 1] - kick[i]) * k);
   }
 
   // Сколько кадров во всём треке: у растущего файла их меньше, чем будет.
