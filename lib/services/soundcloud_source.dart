@@ -245,6 +245,28 @@ class SoundcloudSource {
     );
   }
 
+  /// Жанры, которые исполнитель сам ставит своим трекам на SoundCloud
+  /// (строки как есть, самые частые сначала).
+  Future<List<String>> artistGenres(String name) async {
+    final data = await _getJson('/search/tracks', {'q': name, 'limit': '30'});
+    final items = (data is Map ? data['collection'] as List? : null) ?? const [];
+    String compact(String x) => _norm(x).replaceAll(' ', '');
+    final want = compact(name);
+    final count = <String, int>{};
+    for (final t in items.whereType<Map>()) {
+      final u = t['user'];
+      final un = u is Map ? '${u['username'] ?? ''}' : '';
+      final full = u is Map ? '${u['full_name'] ?? ''}' : '';
+      final mine = compact(un) == want || compact(full) == want ||
+          _norm('${t['title'] ?? ''}').contains(_norm(name));
+      if (!mine) continue;
+      final g = '${t['genre'] ?? ''}'.trim();
+      if (g.isNotEmpty) count[g] = (count[g] ?? 0) + 1;
+    }
+    final list = count.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return [for (final e in list.take(3)) e.key];
+  }
+
   /// Находит трек на SoundCloud по исполнителю и названию.
   Future<Track?> match(String artist, String title, {int? durationMs}) async =>
       (await matchAll(artist, title, durationMs: durationMs)).firstOrNull;

@@ -108,7 +108,9 @@ class MiniPlayer extends StatelessWidget {
                         const SizedBox(height: 2),
                         // На телефоне нажатие на исполнителя открывает плеер,
                         // а не карточку исполнителя.
-                        GestureDetector(
+                        Row(children: [
+                          if (player.error == null && player.isRecommended(track)) const SmartMark(),
+                          Flexible(child:                         GestureDetector(
                           child: Text(
                           player.error ?? track.artist,
                           maxLines: 1,
@@ -120,13 +122,14 @@ class MiniPlayer extends StatelessWidget {
                                 : HutredTheme.muted,
                           ),
                         ),
-                        ),
+                        )),
+                        ]),
                       ],
                     ),
                   ),
                   const DevicesButton(),
                   if (HutredTheme.desktop && width >= 380) LikeButtons(track: track),
-                  player.loading
+                  player.loading && player.playing
                       ? const Padding(
                           padding: EdgeInsets.all(12),
                           child: SizedBox.square(
@@ -252,7 +255,9 @@ class PlayerBar extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w700)),
                             const SizedBox(height: 2),
-                            MouseRegion(
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (player.error == null && player.isRecommended(track)) const SmartMark(),
+                            Flexible(child: MouseRegion(
                               cursor: player.error == null ? SystemMouseCursors.click : MouseCursor.defer,
                               child: GestureDetector(
                                 // На телефоне нажатие на бар открывает плеер, а не исполнителя.
@@ -268,7 +273,8 @@ class PlayerBar extends StatelessWidget {
                                             ? scheme.error
                                             : HutredTheme.muted)),
                               ),
-                            ),
+                            )),
+                            ]),
                           ],
                         ),
                       ),

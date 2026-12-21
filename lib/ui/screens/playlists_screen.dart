@@ -734,9 +734,97 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       if (v != null && mounted) setState(() => _sort = v);
     }
 
+    // Фон шапки: свой цвет или цвет обложки.
+    Future<void> pickBackground() async {
+      const presets = <(String, Color)>[
+        ('#4553D6', Color(0xFF4553D6)),
+        ('#7A3FD6', Color(0xFF7A3FD6)),
+        ('#C2386F', Color(0xFFC2386F)),
+        ('#B3261E', Color(0xFFB3261E)),
+        ('#C2591A', Color(0xFFC2591A)),
+        ('#B8901A', Color(0xFFB8901A)),
+        ('#1E8C4E', Color(0xFF1E8C4E)),
+        ('#127A80', Color(0xFF127A80)),
+        ('#2D6CB5', Color(0xFF2D6CB5)),
+        ('#4A4A4A', Color(0xFF4A4A4A)),
+      ];
+      final cur = settings.headerBg(playlistId) ?? (playlist == null ? '#4553D6' : 'cover');
+      await showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Фон шапки', style: style.display(20)),
+              const SizedBox(height: 16),
+              Wrap(spacing: 14, runSpacing: 14, children: [
+                // Из обложки — кружок с обложкой первого трека.
+                GestureDetector(
+                  onTap: () {
+                    settings.setHeaderBg(playlistId, 'cover');
+                    Navigator.pop(ctx);
+                  },
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: cur == 'cover' ? Colors.white : Colors.transparent, width: 2),
+                    ),
+                    child: ClipOval(
+                      child: all.isEmpty
+                          ? const ColoredBox(color: Color(0xFF3A3A3A))
+                          : Artwork(track: all.firstWhere((t) => t.artworkUrl != null, orElse: () => all.first), radius: 0),
+                    ),
+                  ),
+                ),
+                for (final (hex, c) in presets)
+                  GestureDetector(
+                    onTap: () {
+                      settings.setHeaderBg(playlistId, hex);
+                      Navigator.pop(ctx);
+                    },
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: cur == hex ? Colors.white : Colors.transparent, width: 2),
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [c, HSLColor.fromColor(c).withLightness(0.18).toColor()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              const Text('Первый кружок — цвет из обложек плейлиста',
+                  style: TextStyle(fontSize: 13, color: HutredTheme.muted)),
+            ]),
+          ),
+        ),
+      );
+    }
+
     // Ещё действия плейлиста (на телефоне — в «⋯», как в Spotify).
     Future<void> moreActions() async {
-      if (playlist == null) return;
+      if (playlist == null) {
+        await pickBackground();
+        return;
+      }
       final v = await showHSheet<String>(context,
           header: HSheetHeader(
             art: PlaylistCollage(tracks: all, cover: playlist.cover, size: 52),
@@ -744,6 +832,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             subtitle: tracksWord(all.length),
           ),
           items: [
+            HMenuItem('bg', Ic.palette_outlined, 'Фон шапки'),
             HMenuItem('share', Ic.ios_share, 'Поделиться ссылкой'),
             if (!playlist.isFollowed) HMenuItem('edit', Ic.edit_outlined, 'Изменить: название, описание, обложка'),
             if (!playlist.isFollowed)
@@ -753,6 +842,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           ]);
       if (!mounted || v == null) return;
       switch (v) {
+        case 'bg':
+          pickBackground();
         case 'share':
           _share(context, playlist, all);
         case 'edit':
@@ -853,9 +944,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           const SizedBox(height: 6),
           Row(children: [
             download,
-            if (playlist != null)
-              IconButton(
-                tooltip: 'Ещё',
+            IconButton(
+                tooltip: playlist == null ? 'Фон шапки' : 'Ещё',
                 onPressed: moreActions,
                 icon: Icon(Ic.more_horiz, size: 26, color: const Color(0xFFBDBDBD)),
               ),
@@ -976,9 +1066,13 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final Widget top0 = !spotifyPhone
         ? headerAll
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            playlist == null
-                ? phoneHeader(const Color(0xFF4553D6))
-                : Builder(builder: (context) {
+            () {
+              final bg = settings.headerBg(playlistId) ?? (playlist == null ? '#4553D6' : 'cover');
+              if (bg.startsWith('#') && bg.length == 7) {
+                return phoneHeader(Color(int.parse('FF${bg.substring(1)}', radix: 16)));
+              }
+              return null;
+            }() ?? Builder(builder: (context) {
                     final withArt = all.where((t) => t.artworkUrl != null);
                     if (withArt.isEmpty) return phoneHeader(const Color(0xFF3A3A3A));
                     return CoverColorBuilder(

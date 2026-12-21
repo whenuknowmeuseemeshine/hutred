@@ -342,7 +342,7 @@ Future<void> main(List<String> args) async {
   }
   // Автообновление (сборки из облака).
   final updates = UpdateService(settings: settings, player: player);
-  final genres = GenreService()..load();
+  final genres = GenreService(soundcloud: soundcloud)..load();
   await updates.start();
   // Файл трека переместили — спросим, где он теперь.
   MissingFiles(navigatorKey: hutredNavigatorKey, store: store, player: player);

@@ -6,12 +6,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/track.dart';
 import 'deezer_catalog.dart';
+import 'soundcloud_source.dart';
 
-/// Жанры треков — по исполнителю, из открытого каталога Deezer (без ключей).
-/// Ответы хранятся на устройстве, поэтому каждый исполнитель запрашивается
-/// один раз. Нужны для чипов «Рэп / Альтернатива / …» в плейлистах.
+/// Жанры треков — по исполнителю: сначала жанры, которые он сам ставит
+/// своим трекам на SoundCloud (там почти весь андеграунд, а в России
+/// SoundCloud идёт через наш сервер), потом каталог Deezer.
+/// Ответы хранятся на устройстве — каждый исполнитель запрашивается один раз.
 class GenreService extends ChangeNotifier {
-  static const _key = 'genres.v1';
+  GenreService({this.soundcloud});
+  final SoundcloudSource? soundcloud;
+
+  static const _key = 'genres.v2';
 
   /// Исполнитель (в нижнем регистре) → жанры по-русски. Пустой список —
   /// «спрашивали, жанров нет», чтобы не спрашивать снова.
@@ -77,7 +82,7 @@ class GenreService extends ChangeNotifier {
         final a = _queue.removeAt(0);
         List<String> g;
         try {
-          g = [for (final x in await DeezerCatalog.artistGenres(a)) ru(x)];
+          g = await _lookup(a);
         } catch (e) {
           // Нет сети или Deezer недоступен — спросим в другой раз.
           _queued.remove(a.toLowerCase());
@@ -96,6 +101,77 @@ class GenreService extends ChangeNotifier {
       _running = false;
       if (changed % 8 != 0) notifyListeners();
     }
+  }
+
+  Future<List<String>> _lookup(String artist) async {
+    final out = <String>[];
+    var scOk = false;
+    if (soundcloud != null) {
+      try {
+        for (final raw in await soundcloud!.artistGenres(artist)) {
+          for (final g in labels(raw)) {
+            if (!out.contains(g)) out.add(g);
+          }
+        }
+        scOk = true;
+      } catch (e) {
+        debugPrint('[Жанры] SoundCloud: $e');
+      }
+    }
+    if (out.isEmpty) {
+      try {
+        for (final raw in await DeezerCatalog.artistGenres(artist)) {
+          for (final g in labels(raw)) {
+            if (!out.contains(g)) out.add(g);
+          }
+        }
+      } catch (e) {
+        // Оба источника не ответили — это сеть, а не «жанров нет»: спросим позже.
+        if (!scOk) rethrow;
+      }
+    }
+    return out.take(3).toList();
+  }
+
+  /// Строка жанра как её пишут на SoundCloud/Deezer («emo rap»,
+  /// «Hip-hop & Rap», «Рэп») → понятные метки. Неизвестное отбрасываем:
+  /// на SoundCloud в поле жанра пишут что угодно.
+  static List<String> labels(String raw) {
+    final g = raw.toLowerCase().replaceAll('ё', 'е');
+    final out = <String>[];
+    void add(bool hit, String label) {
+      if (hit && !out.contains(label)) out.add(label);
+    }
+
+    bool has(List<String> ws) => ws.any(g.contains);
+    add(has(['emo', 'эмо']), 'Эмо');
+    add(has(['phonk', 'фонк']), 'Фонк');
+    add(has(['drill', 'дрилл']), 'Дрилл');
+    add(has(['hyperpop', 'гиперпоп', 'digicore']), 'Гиперпоп');
+    add(has(['cloud', 'клауд']), 'Клауд');
+    add(has(['trap', 'трэп', 'треп']), 'Трэп');
+    add(has(['rap', 'hip', 'рэп', 'реп', 'хип']), 'Рэп');
+    add(has(['r&b', 'rnb', 'r'n'b', 'soul', 'рнб']), 'R&B');
+    add(has(['punk', 'панк']), 'Панк');
+    add(has(['metal', 'метал']), 'Метал');
+    add(has(['rock', 'рок']) && !g.contains('rocket'), 'Рок');
+    add(has(['indie', 'инди']), 'Инди');
+    add(has(['alternative', 'альтернатив']), 'Альтернатива');
+    add(has(['lo-fi', 'lofi', 'лоуфай']), 'Лоу-фай');
+    add(has(['ambient', 'эмбиент']), 'Эмбиент');
+    add(has(['dubstep', 'дабстеп', 'bass']), 'Бейс');
+    add(has(['house', 'techno', 'техно', 'edm', 'electro', 'электрон', 'dance', 'trance']),
+        'Электроника');
+    add(has(['pop', 'поп']) && !out.contains('Гиперпоп'), 'Поп');
+    add(has(['jazz', 'джаз']), 'Джаз');
+    add(has(['classical', 'классик']), 'Классика');
+    add(has(['soundtrack', 'films', 'саундтрек']), 'Саундтреки');
+    add(has(['chanson', 'шансон']), 'Шансон');
+    add(has(['folk', 'фолк']), 'Фолк');
+    add(has(['reggae', 'регги']), 'Регги');
+    add(has(['k-pop', 'kpop', 'asian']), 'K-pop');
+    add(has(['singer', 'songwriter', 'acoustic', 'акустик']), 'Акустика');
+    return out;
   }
 
   void _saveSoon() {

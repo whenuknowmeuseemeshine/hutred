@@ -151,7 +151,7 @@ class TransportControls extends StatelessWidget {
               foregroundColor: playFg,
             ),
             onPressed: player.togglePlay,
-            child: player.loading
+            child: player.loading && player.playing // на паузе не крутится
                 ? Stack(
                     alignment: Alignment.center,
                     children: [
@@ -280,6 +280,26 @@ class ShuffleIcon extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Белая звёздочка у трека, который подмешало умное перемешивание
+/// (как зелёная звёздочка в Spotify).
+class SmartMark extends StatelessWidget {
+  const SmartMark({super.key, this.size = 11, this.color});
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Подобрано умным перемешиванием',
+        child: Padding(
+          padding: const EdgeInsets.only(right: 5),
+          child: SizedBox.square(
+            dimension: size,
+            child: CustomPaint(painter: _SparklePainter(color ?? Colors.white)),
+          ),
+        ),
+      );
 }
 
 /// Четырёхлучевая звёздочка под значком умного перемешивания.

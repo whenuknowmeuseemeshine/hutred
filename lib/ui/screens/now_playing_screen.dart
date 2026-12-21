@@ -737,11 +737,7 @@ class QueueList extends StatelessWidget {
               )),
           subtitle: Row(
             children: [
-              if (player.isRecommended(t)) ...[
-                Icon(Ic.auto_awesome,
-                    size: 13, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: 4),
-              ],
+              if (player.isRecommended(t)) const SmartMark(),
               Expanded(
                 child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),

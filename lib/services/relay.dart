@@ -170,6 +170,30 @@ class HutredRelay {
     return out;
   }
 
+  static final Set<String> _warmed = {};
+
+  /// Попросить сервер заранее скачать звук следующих треков ([['sc', id],
+  /// ['yt', id]]): когда до них дойдёт очередь, сервер отдаст их сразу.
+  static Future<void> warm(List<List<String>> items) async {
+    if (!available) return;
+    final fresh = [
+      for (final it in items)
+        if (_warmed.add('${it[0]}:${it[1]}')) it,
+    ];
+    if (fresh.isEmpty) return;
+    try {
+      await http
+          .post(Uri.parse('${url!.replaceAll(RegExp(r'/+$'), '')}/sign'),
+              headers: {...headers(const {}), 'content-type': 'application/json'},
+              body: jsonEncode({'items': fresh}))
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      for (final it in fresh) {
+        _warmed.remove('${it[0]}:${it[1]}');
+      }
+    }
+  }
+
   /// Проверка сервера: работает ли и сколько через него прошло.
   static Future<Map<String, dynamic>?> health() async {
     final u = url;

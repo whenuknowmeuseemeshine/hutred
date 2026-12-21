@@ -12,6 +12,7 @@ import '../actions.dart';
 import '../icons.dart';
 import '../theme.dart';
 import '../widgets/artwork.dart';
+import '../widgets/controls.dart' show SmartMark;
 import '../widgets/glass_backdrop.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/swipe_down_to_close.dart';
@@ -87,7 +88,9 @@ class _QueueSheetState extends State<QueueSheet> {
       borderRadius: radius,
       child: k.glass
           ? GlassBackdrop(accent: settings.accent, ink: settings.background.ink, child: body)
-          : ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: body),
+          // Сплошной фон: при «живом» фоне «Моно» фон экрана прозрачный,
+          // и сквозь очередь просвечивал плеер с текстом песни.
+          : ColoredBox(color: const Color(0xFF0E0E0E), child: body),
     );
     return SwipeDownToClose(enabled: isTouchPlatform, child: sheet);
   }
@@ -174,10 +177,7 @@ class _QueueSheetState extends State<QueueSheet> {
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 2),
                             Row(children: [
-                              if (player.isRecommended(t)) ...[
-                                Icon(Ic.auto_awesome, size: 12, color: k.ok),
-                                const SizedBox(width: 4),
-                              ],
+                              if (player.isRecommended(t)) const SmartMark(),
                               Expanded(
                                 child: Text(t.artist,
                                     maxLines: 1,
@@ -195,10 +195,7 @@ class _QueueSheetState extends State<QueueSheet> {
           ),
         );
 
-    final repeatLabel = switch (player.repeat) {
-      RepeatSetting.one => 'Повтор трека',
-      _ => 'Повтор',
-    };
+
 
     final slivers = <Widget>[
       // Шапка: ручка, заголовок, «Очистить».
@@ -286,11 +283,8 @@ class _QueueSheetState extends State<QueueSheet> {
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          // Перемешивание и повтор — кнопками плеера, здесь только история.
           child: Wrap(spacing: 8, runSpacing: 8, children: [
-            chip(player.smartShuffle ? 'Умное' : 'Перемешать', Ic.shuffle, player.shuffle,
-                player.toggleShuffle),
-            chip(repeatLabel, player.repeat == RepeatSetting.one ? Ic.repeat_one : Ic.repeat,
-                player.repeat != RepeatSetting.off, player.cycleRepeat),
             if (played > 0)
               chip('Прослушано · $played', Ic.history, _history,
                   () => setState(() => _history = !_history)),

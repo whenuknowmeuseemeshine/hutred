@@ -78,6 +78,10 @@ class SettingsStore extends ChangeNotifier {
   bool _fullscreenCover = true;
   bool _fullscreenLyrics = true;
   bool _queuePanel = false;
+
+  /// Фон шапки плейлиста на телефоне: id плейлиста ('fav' — любимые) →
+  /// 'cover' (из обложки) или цвет '#rrggbb'.
+  Map<String, String> _headerBg = {};
   static const defaultNavOrder = [
     'wave', 'library', 'search', 'playlists', 'jam', 'friends', 'transfer', 'settings'
   ];
@@ -617,6 +621,18 @@ class SettingsStore extends ChangeNotifier {
     _save();
   }
 
+  String? headerBg(String? playlistId) => _headerBg[playlistId ?? 'fav'];
+
+  void setHeaderBg(String? playlistId, String? value) {
+    final k = playlistId ?? 'fav';
+    if (value == null) {
+      _headerBg.remove(k);
+    } else {
+      _headerBg[k] = value;
+    }
+    _save();
+  }
+
   /// Панель очереди справа в полноэкранном плеере (на компьютере).
   bool get queuePanel => _queuePanel;
 
@@ -762,6 +778,9 @@ class SettingsStore extends ChangeNotifier {
       _fullscreenCover = j['fullscreenCover'] as bool? ?? true;
       _fullscreenLyrics = j['fullscreenLyrics'] as bool? ?? true;
       _queuePanel = j['queuePanel'] as bool? ?? false;
+      _headerBg = {
+        for (final e in ((j['headerBg'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}',
+      };
       final hidden = j['hiddenTabs'] as List?;
       if (hidden != null) _hiddenTabs = hidden.map((e) => '$e').toSet();
       final nav = (j['navOrder'] as List?)?.map((e) => '$e').toList();
@@ -918,6 +937,7 @@ class SettingsStore extends ChangeNotifier {
         'fullscreenCover': _fullscreenCover,
         'fullscreenLyrics': _fullscreenLyrics,
         'queuePanel': _queuePanel,
+        'headerBg': _headerBg,
         'navOrder': _navOrder,
         if (_hiddenTabs != null) 'hiddenTabs': _hiddenTabs!.toList(),
         'searchHistory': _searchHistory,

@@ -9,6 +9,7 @@ import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import '../models/track.dart';
 import 'playback_sources.dart';
+import 'relay.dart';
 import 'soundcloud_source.dart';
 import 'audio_levels.dart';
 import 'youtube_source.dart';
@@ -971,6 +972,19 @@ class PlayerService extends ChangeNotifier {
   /// Готовим только один следующий трек из очереди.
   void _prefetchNext() {
     if (_prefetching || _disposed || isOffline?.call() == true) return;
+    // Через сервер (Россия): пусть он заранее скачает три следующих трека,
+    // тогда они включаются сразу, а не после долгого ожидания.
+    final warm = <List<String>>[];
+    for (var i = _index + 1; i < _queue.length && warm.length < 3; i++) {
+      final t = _queue[i];
+      if (offlineAudio?.call(t) != null) continue;
+      if (t.source == TrackSource.soundcloud && HutredRelay.preferServer('soundcloud')) {
+        warm.add(['sc', t.uri]);
+      } else if (t.source == TrackSource.youtube && HutredRelay.preferServer('youtube')) {
+        warm.add(['yt', t.uri]);
+      }
+    }
+    if (warm.isNotEmpty) unawaited(HutredRelay.warm(warm));
     final index = _autoNextIndex();
     if (index == null || index == _index) return;
     final next = _queue[index];
