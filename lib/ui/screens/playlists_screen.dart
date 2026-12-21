@@ -15,6 +15,7 @@ import '../actions.dart';
 import '../theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/filter_field.dart';
+import '../widgets/controls.dart' show ShuffleIcon;
 import '../widgets/track_tile.dart';
 import '../icons.dart';
 
@@ -458,7 +459,19 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final canPlay = tracks.isNotEmpty;
     final listPlaying = player.playing && player.isFrom(tracks);
     void play() => player.playOrToggle(tracks);
-    void shuffle() => player.shufflePlay(tracks);
+    void shuffle() => player.shuffleList(tracks);
+    // Перемешивание: значок показывает режим (обычное / с рекомендациями),
+    // когда играет этот плейлист.
+    final mine = player.isFrom(tracks);
+    final shuffleBtn = IconButton(
+      tooltip: !(mine && player.shuffle)
+          ? 'Перемешать'
+          : player.smartShuffle
+              ? 'Перемешивание с рекомендациями'
+              : 'Перемешивание включено',
+      onPressed: canPlay ? shuffle : null,
+      icon: ShuffleIcon(on: mine && player.shuffle, smart: mine && player.smartShuffle, size: 24),
+    );
 
     // Большая кнопка «Слушать»: круг (Моно), капсула со словом (Стекло),
     // прямоугольник цвета акцента (Резкий).
@@ -606,7 +619,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           children: [
             playButton,
             const SizedBox(width: 12),
-            iconAction('Перемешать', Ic.shuffle, canPlay ? shuffle : null),
+            shuffleBtn,
             download,
             if (share != null) share,
             if (pinNav != null) pinNav,
@@ -633,7 +646,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                 if (edit != null) edit,
                 if (unfollow != null) unfollow,
                 const Spacer(),
-                iconAction('Перемешать', Ic.shuffle, canPlay ? shuffle : null),
+                shuffleBtn,
                 const SizedBox(width: 8),
                 playButton,
               ],
