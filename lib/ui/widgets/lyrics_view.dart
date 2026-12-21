@@ -459,50 +459,49 @@ class _LyricsPanelState extends State<LyricsPanel> {
       );
     }
 
-    return Stack(
+    // Строка с источником и кнопками — над текстом, а не поверх него:
+    // иначе первая строка песни уезжала под кнопки.
+    if (lyrics == null || _loading) return body;
+    final ai = context.watch<AccountService>().aiAllowed;
+    return Column(
       children: [
-        Positioned.fill(child: body),
-        if (lyrics != null && lyrics.synced && !_loading && _origin() != null)
-          Positioned(
-            top: 14,
-            left: 24,
-            child: Text(
-              'Текст: ${_origin()!.label}',
-              style: const TextStyle(color: Colors.white38, fontSize: 12),
+        SizedBox(
+          height: 44,
+          child: Row(children: [
+            const SizedBox(width: 20),
+            Expanded(
+              child: lyrics.synced && _origin() != null
+                  ? Text('Текст: ${_origin()!.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white54, fontSize: 12))
+                  : const SizedBox.shrink(),
             ),
-          ),
-        if (lyrics != null && !_loading)
-          Positioned(
-            top: 4,
-            right: 4,
-            // Четыре понятные кнопки вместо длинного меню.
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (context.watch<AccountService>().aiAllowed)
-                  _ToolButton(
-                    icon: Ic.auto_awesome,
-                    tooltip: 'Подогнать под трек с помощью ИИ',
-                    onPressed: _aiSync,
-                  ),
-                _ToolButton(
-                  icon: Ic.swap_vert,
-                  tooltip: 'Сдвинуть текст раньше или позже',
-                  onPressed: _shiftSheet,
-                ),
-                _ToolButton(
-                  icon: Ic.refresh,
-                  tooltip: 'Найти текст заново (везде)',
-                  onPressed: () => _maybeFetch(force: true),
-                ),
-                _ToolButton(
-                  icon: Ic.edit_outlined,
-                  tooltip: 'Редактировать или вставить свой текст',
-                  onPressed: _editLyrics,
-                ),
-              ],
+            if (ai)
+              _ToolButton(
+                icon: Ic.auto_awesome,
+                tooltip: 'Подогнать под трек с помощью ИИ',
+                onPressed: _aiSync,
+              ),
+            _ToolButton(
+              icon: Ic.swap_vert,
+              tooltip: 'Сдвинуть текст раньше или позже',
+              onPressed: _shiftSheet,
             ),
-          ),
+            _ToolButton(
+              icon: Ic.refresh,
+              tooltip: 'Найти текст заново (везде)',
+              onPressed: () => _maybeFetch(force: true),
+            ),
+            _ToolButton(
+              icon: Ic.edit_outlined,
+              tooltip: 'Редактировать или вставить свой текст',
+              onPressed: _editLyrics,
+            ),
+            const SizedBox(width: 4),
+          ]),
+        ),
+        Expanded(child: body),
       ],
     );
   }

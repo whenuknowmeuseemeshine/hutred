@@ -29,6 +29,7 @@ import 'artist_screen.dart';
 import 'releases_screen.dart';
 import '../widgets/artwork.dart';
 import '../widgets/settings_kit.dart';
+import '../widgets/h_controls.dart';
 
 enum _Sort { recent, title, artist }
 
@@ -1019,34 +1020,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// Переключатель «Все скачанные / Треки / Плейлисты» во вкладке «Скачанные».
   Widget _dlSwitch(EdgeInsets pad) {
-    const labels = {_Dl.all: 'Все скачанные', _Dl.tracks: 'Треки', _Dl.playlists: 'Плейлисты'};
+    // Переключатель по ширине подписей, а не на всю строку.
     return Padding(
       padding: EdgeInsets.fromLTRB(pad.left, 0, pad.right, 10),
-      child: Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final e in labels.entries)
-          GestureDetector(
-            onTap: () => setState(() => _dl = e.key),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _dl == e.key ? Colors.white : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(HutredStyle.of(context).sharp ? 0 : 17),
-                ),
-                child: Text(e.value,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: _dl == e.key ? Colors.black : Colors.white)),
-              ),
-            ),
-          ),
-      ]),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: HSegmented<_Dl>(
+          expand: false,
+          options: const [(_Dl.all, 'Все'), (_Dl.tracks, 'Треки'), (_Dl.playlists, 'Плейлисты')],
+          value: _dl,
+          onChanged: (v) => setState(() => _dl = v),
+        ),
+      ),
     );
   }
 
@@ -1114,15 +1099,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   static List<({String name, int count, Track cover})> _groupArtists(List<Track> list) {
+    // «Вышел покурить» и «вышел покурить» — один исполнитель: склеиваем без
+    // учёта регистра, а показываем то написание, что встречается чаще.
     final by = <String, List<Track>>{};
+    final spell = <String, Map<String, int>>{};
     for (final t in list) {
       final a = t.artist.split(RegExp(r'\s*(?:,|&|\bfeat\.?|\bft\.?)\s*')).first.trim();
       if (a.isEmpty || a == Track.unknownArtist) continue;
-      by.putIfAbsent(a, () => []).add(t);
+      final key = a.toLowerCase();
+      by.putIfAbsent(key, () => []).add(t);
+      final m = spell.putIfAbsent(key, () => {});
+      m[a] = (m[a] ?? 0) + 1;
     }
+    String nameOf(String key) =>
+        (spell[key]!.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
     final out = [
       for (final e in by.entries)
-        (name: e.key, count: e.value.length, cover: e.value.firstWhere((t) => t.artworkUrl != null, orElse: () => e.value.first)),
+        (name: nameOf(e.key), count: e.value.length, cover: e.value.firstWhere((t) => t.artworkUrl != null, orElse: () => e.value.first)),
     ]..sort((a, b) => b.count.compareTo(a.count));
     return out;
   }

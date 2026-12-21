@@ -7,6 +7,7 @@ import '../../services/device_sync.dart';
 import '../../services/player_service.dart';
 import '../icons.dart';
 import '../theme.dart';
+import 'smooth_menu.dart';
 import 'artwork.dart';
 import 'settings_kit.dart';
 import 'swipe_down_to_close.dart';
@@ -28,11 +29,13 @@ class DevicesButton extends StatelessWidget {
     if (!sync.online) return const SizedBox.shrink();
     final k = Sk.of(context);
     final hot = sync.remoteMode || sync.controlledBy != null;
-    return IconButton(
+    return Builder(
+      builder: (btn) => IconButton(
       tooltip: 'Где слушать',
-      onPressed: () => showDevices(context),
+      onPressed: () => showDevices(btn),
       icon: Icon(hot ? _kindIcon(sync.active?.kind ?? 'phone') : Icons.devices_rounded,
           size: size, color: hot ? k.ok : null),
+      ),
     );
   }
 }
@@ -86,9 +89,13 @@ class DevicesStrip extends StatelessWidget {
   }
 }
 
-/// Окно «Где слушать»: на телефоне — снизу, на компьютере — по центру.
+/// Окно «Где слушать»: на телефоне — снизу, на компьютере — над кнопкой.
 Future<void> showDevices(BuildContext context) {
   final wide = MediaQuery.sizeOf(context).width >= 800;
+  // На компьютере — окошко над кнопкой, как в Spotify.
+  if (wide && context.findRenderObject() is RenderBox && context.widget is! DevicesStrip) {
+    return showHPopover<void>(context, child: const _DevicesPanel());
+  }
   if (wide) {
     return showDialog(
       context: context,

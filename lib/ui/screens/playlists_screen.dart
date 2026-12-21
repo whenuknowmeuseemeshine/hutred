@@ -234,7 +234,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(p.isLinked ? 'Обновляется из ${p.sourceName}' : 'Обновлять из оригинала'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        content: SizedBox(width: 420, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
             p.isLinked
                 ? 'Новые треки оригинала добавляются сами, убранные — убираются '
@@ -253,7 +253,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
               hintText: 'https://open.spotify.com/playlist/…',
             ),
           ),
-        ]),
+        ])),
         actions: [
           if (p.isLinked)
             TextButton(onPressed: () => Navigator.pop(c, 'unlink'), child: const Text('Отвязать')),
@@ -837,6 +837,8 @@ class _EditPlaylistDialogState extends State<_EditPlaylistDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Column(
+              // Без этого колонка тянется на всю высоту экрана.
+              mainAxisSize: MainAxisSize.min,
               children: [
                 InkWell(
                   borderRadius: BorderRadius.circular(8),

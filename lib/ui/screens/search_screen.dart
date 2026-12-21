@@ -411,47 +411,70 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// Пустой поиск: «Недавно искал» строками и «Твои исполнители» кругами.
   List<Widget> _history(SettingsStore settings) {
     final h = settings.searchHistory;
-    if (h.isEmpty) {
-      return const [
-        SliverFillRemaining(hasScrollBody: false, child: _SearchHint()),
-      ];
+    final artists = _topArtists(context.read<LibraryStore>());
+    if (h.isEmpty && artists.isEmpty) {
+      return const [SliverFillRemaining(hasScrollBody: false, child: _SearchHint())];
     }
     final pad = stylePagePadding(context);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final recent = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: StyleCaption('Недавно искал')),
+        TextButton(onPressed: settings.clearHistory, child: const Text('Очистить')),
+      ]),
+      for (final q in h.take(8))
+        _RecentRow(query: q, onTap: () => _useQuery(q), onRemove: () => settings.forgetQuery(q)),
+    ]);
+    final circles = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: StyleCaption('Твои исполнители'),
+      ),
+      Wrap(spacing: 18, runSpacing: 16, children: [
+        for (final a in artists.take(wide ? 8 : 6))
+          _ArtistCircle(
+            name: a.$1,
+            track: a.$2,
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => ArtistScreen(name: a.$1))),
+          ),
+      ]),
+    ]);
     return [
       SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(pad.left, 12, pad.right, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                const StyleCaption('Недавно искал'),
-                const Spacer(),
-                TextButton(onPressed: settings.clearHistory, child: const Text('Очистить')),
-              ]),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final q in h)
-                    GestureDetector(
-                      onSecondaryTap: () => settings.forgetQuery(q),
-                      onLongPress: () => settings.forgetQuery(q),
-                      child: StyleChip(label: q, icon: Ic.history, onTap: () => _useQuery(q)),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text('Долгое нажатие или правый клик — убрать из истории',
-                  style: TextStyle(fontSize: 12, color: HutredTheme.muted)),
-            ],
-          ),
+          padding: EdgeInsets.fromLTRB(pad.left, 8, pad.right, 0),
+          child: wide && h.isNotEmpty && artists.isNotEmpty
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: recent),
+                  const SizedBox(width: 40),
+                  Expanded(child: circles),
+                ])
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (h.isNotEmpty) recent,
+                  if (artists.isNotEmpty) ...[const SizedBox(height: 8), circles],
+                ]),
         ),
       ),
     ];
+  }
+
+  /// Самые частые исполнители любимых треков (регистр не важен).
+  static List<(String, Track)> _topArtists(LibraryStore store) {
+    final by = <String, (String, Track, int)>{};
+    for (final t in store.favorites) {
+      final a = t.artist.split(RegExp(r'\s*(?:,|&|\bfeat\.?|\bft\.?)\s*')).first.trim();
+      if (a.isEmpty || a == Track.unknownArtist) continue;
+      final k = a.toLowerCase();
+      final cur = by[k];
+      final art = cur == null || (cur.$2.artworkUrl == null && t.artworkUrl != null) ? t : cur.$2;
+      by[k] = (cur?.$1 ?? a, art, (cur?.$3 ?? 0) + 1);
+    }
+    final list = by.values.toList()..sort((a, b) => b.$3.compareTo(a.$3));
+    return [for (final e in list) (e.$1, e.$2)];
   }
 
   List<Widget> _playlistSection(String key) {
@@ -781,12 +804,13 @@ class _SearchHint extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: EdgeInsets.all(32),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Ic.manage_search, size: 56, color: HutredTheme.muted),
-            SizedBox(height: 12),
+            const Text('Что хочешь послушать?',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
             Text(
               'Найди трек или плейлист. Включи «Медиатека», '
               'чтобы искать только в своей коллекции.',
@@ -1012,5 +1036,83 @@ class _SearchHero extends StatelessWidget {
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [row, artistRow]);
     });
+  }
+}
+
+
+class _RecentRow extends StatefulWidget {
+  const _RecentRow({required this.query, required this.onTap, required this.onRemove});
+  final String query;
+  final VoidCallback onTap;
+  final VoidCallback onRemove;
+
+  @override
+  State<_RecentRow> createState() => _RecentRowState();
+}
+
+class _RecentRowState extends State<_RecentRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: _hover ? 0.05 : 0),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(children: [
+              Icon(Ic.history, size: 18, color: HutredTheme.muted),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(widget.query,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15)),
+              ),
+              IconButton(
+                tooltip: 'Убрать из истории',
+                iconSize: 18,
+                visualDensity: VisualDensity.compact,
+                onPressed: widget.onRemove,
+                icon: Icon(Ic.close_rounded, color: HutredTheme.muted),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _ArtistCircle extends StatelessWidget {
+  const _ArtistCircle({required this.name, required this.track, required this.onTap});
+  final String name;
+  final Track track;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sharp = HutredStyle.of(context).sharp;
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SizedBox(
+          width: 96,
+          child: Column(children: [
+            Artwork(track: track, size: 96, radius: sharp ? 0 : 48),
+            const SizedBox(height: 8),
+            Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ),
+    );
   }
 }

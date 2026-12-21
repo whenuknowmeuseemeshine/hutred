@@ -115,6 +115,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     HomeShell._active = this;
+    if (HutredTheme.desktop) HardwareKeyboard.instance.addHandler(_onEsc);
     WidgetsBinding.instance.addPostFrameCallback((_) => _moveNotice());
     // Новая заявка в друзья — всплывающим сообщением с кнопкой «Принять».
     _requestSub = context.read<FriendsService>().newRequests.listen((f) {
@@ -149,8 +150,38 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  /// Esc закрывает открытую страницу (аккаунт, исполнитель, плейлист…).
+  /// Окна и меню закрываются сами — их не трогаем, чтобы не закрыть два слоя.
+  bool _onEsc(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) return false;
+    final root = hutredNavigatorKey.currentState;
+    if (root != null) {
+      Route<dynamic>? top;
+      root.popUntil((r) {
+        top = r;
+        return true;
+      });
+      if (top is PopupRoute) return false;
+      if (root.canPop()) {
+        root.maybePop();
+        return true;
+      }
+    }
+    if (_openPl != null) {
+      _closePinned();
+      return true;
+    }
+    final nav = _navKeys[_current]?.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.maybePop();
+      return true;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onEsc);
     if (HomeShell._active == this) HomeShell._active = null;
     _requestSub?.cancel();
     _inviteSub?.cancel();

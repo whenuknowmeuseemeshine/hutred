@@ -355,3 +355,104 @@ class _Appear extends StatelessWidget {
     );
   }
 }
+
+/// Всплывающее окошко над кнопкой [anchor] (или под ней, если сверху мало места) —
+/// как «Устройства» в Spotify. Закрывается кликом мимо или Esc.
+Future<T?> showHPopover<T>(BuildContext anchor, {required Widget child, double width = 340}) {
+  final nav = Navigator.of(anchor, rootNavigator: true);
+  final overlay = nav.overlay!.context.findRenderObject() as RenderBox;
+  final box = anchor.findRenderObject() as RenderBox;
+  final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+  return nav.push<T>(_PopoverRoute<T>(
+    rect: rect,
+    width: width,
+    child: child,
+    barrierLabel: MaterialLocalizations.of(anchor).modalBarrierDismissLabel,
+    capturedThemes: InheritedTheme.capture(from: anchor, to: nav.context),
+  ));
+}
+
+class _PopoverRoute<T> extends PopupRoute<T> {
+  _PopoverRoute({
+    required this.rect,
+    required this.width,
+    required this.child,
+    required this.barrierLabel,
+    required this.capturedThemes,
+  });
+
+  final Rect rect;
+  final double width;
+  final Widget child;
+  final CapturedThemes capturedThemes;
+
+  @override
+  final String? barrierLabel;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 150);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 90);
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondary) {
+    final panel = Material(
+      color: _menuBg,
+      elevation: 18,
+      shadowColor: Colors.black,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HutredStyle.of(context).sharp ? 0 : 16),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: width,
+        child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: child),
+      ),
+    );
+    final curved =
+        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
+    return capturedThemes.wrap(CustomSingleChildLayout(
+      delegate: _PopoverPosition(rect),
+      child: FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+          child: panel,
+        ),
+      ),
+    ));
+  }
+}
+
+class _PopoverPosition extends SingleChildLayoutDelegate {
+  _PopoverPosition(this.rect);
+  final Rect rect;
+  static const _gap = 10.0, _margin = 8.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints c) => BoxConstraints.loose(
+      Size(c.maxWidth - _margin * 2, math.max(120, c.maxHeight - _margin * 2)));
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    // По центру кнопки, но в пределах окна.
+    final x = (rect.center.dx - child.width / 2)
+        .clamp(_margin, math.max(_margin, size.width - child.width - _margin));
+    final above = rect.top - _gap - child.height;
+    final y = above >= _margin
+        ? above
+        : math.min(rect.bottom + _gap, size.height - child.height - _margin);
+    return Offset(x.toDouble(), y);
+  }
+
+  @override
+  bool shouldRelayout(_PopoverPosition old) => old.rect != rect;
+}

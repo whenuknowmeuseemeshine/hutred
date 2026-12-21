@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/playlist.dart';
 import '../models/track.dart';
 import '../services/account_service.dart';
 import '../services/import_service.dart';
@@ -35,6 +36,8 @@ class AppActions {
     if (MediaQuery.sizeOf(context).width >= 700) return _showAddDialog(context);
     return showModalBottomSheet(
       context: context,
+      // Поверх мини-плеера и нижнего меню, а не под ними.
+      useRootNavigator: true,
       showDragHandle: true,
       // На низком окне меню прокручивается, а не обрезается.
       isScrollControlled: true,
@@ -373,30 +376,36 @@ class AppActions {
     return t;
   }
 
+  /// Выбор плейлиста: поиск, обложки, кружок-галочка у тех, где трек уже есть.
+  /// На телефоне — шторка, на компьютере — окно. Возвращает id или '__new__'.
+  static Future<String?> _pickPlaylist(BuildContext context,
+      {required String title, Track? track}) {
+    final picker = _PlaylistPicker(title: title, track: track);
+    if (!HutredTheme.desktop) {
+      return showModalBottomSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => SizedBox(height: MediaQuery.sizeOf(context).height * 0.75, child: picker),
+      );
+    }
+    return showDialog<String>(
+      context: context,
+      builder: (_) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 560),
+          child: Padding(padding: const EdgeInsets.only(top: 18), child: picker),
+        ),
+      ),
+    );
+  }
+
   static Future<void> addToPlaylistDialog(
       BuildContext context, Track track) async {
     final store = context.read<LibraryStore>();
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (d) => SimpleDialog(
-        title: const Text('Добавить в плейлист'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(d, '__new__'),
-            child: Row(children: [
-              Icon(Ic.add),
-              SizedBox(width: 12),
-              Text('Новый плейлист'),
-            ]),
-          ),
-          for (final p in store.playlists.where((p) => !p.isFollowed))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(d, p.id),
-              child: Text(p.name),
-            ),
-        ],
-      ),
-    );
+    final choice = await _pickPlaylist(context, title: 'Добавить в плейлист', track: track);
     if (choice == null || !context.mounted) return;
     var pid = choice;
     if (choice == '__new__') {
@@ -405,7 +414,7 @@ class AppActions {
       if (name == null || !context.mounted) return;
       pid = store.createPlaylist(name).id;
     }
-    // В медиатеку — только теперь (отменили — ничего не добавляем) и без ♥.
+    // В медиатеку — только теперь (отменили — ничего не добавляем) и без лайка.
     final t = ensureInLibrary(context, track, like: false);
     final n = store.addToPlaylist(pid, [t.id]);
     final p = store.playlistById(pid);
@@ -417,27 +426,8 @@ class AppActions {
   static Future<void> addManyToPlaylistDialog(
       BuildContext context, List<Track> tracks) async {
     final store = context.read<LibraryStore>();
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (d) => SimpleDialog(
-        title: Text('Добавить ${tracksWord(tracks.length)} в плейлист'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(d, '__new__'),
-            child: Row(children: [
-              Icon(Ic.add),
-              SizedBox(width: 12),
-              Text('Новый плейлист'),
-            ]),
-          ),
-          for (final p in store.playlists)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(d, p.id),
-              child: Text(p.name),
-            ),
-        ],
-      ),
-    );
+    final choice =
+        await _pickPlaylist(context, title: 'Добавить ${tracksWord(tracks.length)} в плейлист');
     if (choice == null || !context.mounted) return;
     var pid = choice;
     if (choice == '__new__') {
@@ -641,7 +631,7 @@ class _AddOption extends StatefulWidget {
   State<_AddOption> createState() => _AddOptionState();
 }
 
-/// Пункт «Добавить музыку» в духе Spotify: круглая плашка со значком,
+/// Пункт «Добавить музыку» в духе Spotify: значок без подложки,
 /// крупное название, подпись и стрелка; подсветка при наведении и нажатии.
 class _AddOptionState extends State<_AddOption> {
   bool _hover = false;
@@ -671,14 +661,10 @@ class _AddOptionState extends State<_AddOption> {
             borderRadius: BorderRadius.circular(st.sharp ? 0 : 14),
           ),
           child: Row(children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.09),
-                shape: st.sharp ? BoxShape.rectangle : BoxShape.circle,
-              ),
-              child: Icon(widget.icon, size: 22, color: Colors.white),
+            // Просто значок, без круглой плашки.
+            SizedBox(
+              width: 30,
+              child: Icon(widget.icon, size: 24, color: const Color(0xFFE0E0E0)),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -700,4 +686,183 @@ class _AddOptionState extends State<_AddOption> {
       ),
     );
   }
+}
+
+
+/// Список плейлистов для «Добавить в плейлист».
+class _PlaylistPicker extends StatefulWidget {
+  const _PlaylistPicker({required this.title, this.track});
+  final String title;
+  final Track? track;
+
+  @override
+  State<_PlaylistPicker> createState() => _PlaylistPickerState();
+}
+
+class _PlaylistPickerState extends State<_PlaylistPicker> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final t = widget.track;
+    final saved = t == null ? null : store.byId(t.id) ?? store.findBySource(t.source, t.uri);
+    final lists = [
+      for (final p in store.playlists)
+        if (!p.isFollowed && (_q.isEmpty || p.name.toLowerCase().contains(_q.toLowerCase()))) p,
+    ];
+    final st = HutredStyle.of(context);
+    Widget row({required Widget leading, required String title, String? sub, bool has = false, required VoidCallback onTap}) =>
+        _PickRow(
+          onTap: onTap,
+          child: Row(children: [
+            SizedBox.square(dimension: 44, child: leading),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                if (sub != null)
+                  Text(sub, style: const TextStyle(fontSize: 13, color: HutredTheme.muted)),
+              ]),
+            ),
+            if (t != null)
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: st.sharp ? BoxShape.rectangle : BoxShape.circle,
+                  color: has ? HutredTheme.text : Colors.transparent,
+                  border: has ? null : Border.all(color: const Color(0xFF6A6A6A), width: 1.5),
+                ),
+                child: has ? const Icon(Icons.check_rounded, size: 15, color: Colors.black) : null,
+              ),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+        child: Row(children: [
+          Expanded(child: Text(widget.title, style: st.display(20))),
+          if (HutredTheme.desktop)
+            IconButton(
+              tooltip: 'Закрыть',
+              iconSize: 20,
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(Ic.close_rounded),
+            ),
+        ]),
+      ),
+      if (store.playlists.length > 6)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => _q = v.trim()),
+            decoration: InputDecoration(
+              hintText: 'Найти плейлист',
+              prefixIcon: Icon(Ic.search, size: 20),
+              isDense: true,
+            ),
+          ),
+        ),
+      Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          children: [
+            row(
+              leading: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2A2A2A),
+                  borderRadius: BorderRadius.circular(st.sharp ? 0 : 6),
+                ),
+                child: Icon(Ic.add, color: HutredTheme.text),
+              ),
+              title: 'Новый плейлист',
+              onTap: () => Navigator.pop(context, '__new__'),
+            ),
+            for (final p in lists)
+              row(
+                leading: _Cover(playlist: p),
+                title: p.name,
+                sub: tracksWord(p.trackIds.length),
+                has: saved != null && p.trackIds.contains(saved.id),
+                onTap: () => Navigator.pop(context, p.id),
+              ),
+          ],
+        ),
+      ),
+    ]);
+  }
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover({required this.playlist});
+  final Playlist playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.read<LibraryStore>();
+    final tracks = store.tracksOf(playlist);
+    final cover = playlist.cover;
+    final r = BorderRadius.circular(HutredStyle.of(context).sharp ? 0 : 6);
+    if (cover != null && cover.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: r,
+        child: Image(image: artworkProvider(cover), fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Artwork(track: tracks.isEmpty ? null : tracks.first)),
+      );
+    }
+    final withArt = tracks.where((t) => t.artworkUrl != null).take(4).toList();
+    if (withArt.length < 4) {
+      return Artwork(track: withArt.isNotEmpty ? withArt.first : (tracks.isEmpty ? null : tracks.first));
+    }
+    return ClipRRect(
+      borderRadius: r,
+      child: GridView.count(
+        crossAxisCount: 2,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        children: [for (final t in withArt) Artwork(track: t, radius: 0)],
+      ),
+    );
+  }
+}
+
+class _PickRow extends StatefulWidget {
+  const _PickRow({required this.child, required this.onTap});
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  State<_PickRow> createState() => _PickRowState();
+}
+
+class _PickRowState extends State<_PickRow> {
+  bool _hover = false, _down = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = _down = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _down = true),
+          onTapUp: (_) => setState(() => _down = false),
+          onTapCancel: () => setState(() => _down = false),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 100),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: _down ? 0.08 : _hover ? 0.05 : 0),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: widget.child,
+          ),
+        ),
+      );
 }

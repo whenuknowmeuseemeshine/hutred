@@ -223,6 +223,8 @@ class HutredTheme {
         contentTextStyle: const TextStyle(fontSize: 14.5, height: 1.45, color: Color(0xFFCFCFCF)),
         actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        // Окна не растягиваются на всю ширину большого экрана.
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 520),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: const Color(0xFF181818),
