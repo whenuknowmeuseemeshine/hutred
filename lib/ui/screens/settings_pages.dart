@@ -2100,7 +2100,7 @@ class _UpdatesPage extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 220, maxWidth: 460),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                  'Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}',
+                  'Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}${UpdateService.isBeta ? ' · тест' : ''}',
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(ok ? '● $status' : status,

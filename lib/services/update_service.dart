@@ -30,6 +30,12 @@ class UpdateService extends ChangeNotifier with WidgetsBindingObserver {
   /// такие копии не обновляются сами.
   static const build = int.fromEnvironment('HUTRED_BUILD');
 
+  /// Канал: stable — обычные обновления, beta — тестовые сборки (ветка beta).
+  /// Тестовая сборка смотрит и beta.json, и latest.json и берёт ту, что новее:
+  /// когда выйдет обычный релиз новее теста, она сама перейдёт на него.
+  static const channel = String.fromEnvironment('HUTRED_CHANNEL', defaultValue: 'stable');
+  static bool get isBeta => channel == 'beta';
+
   final _http = http.Client();
   Timer? _timer;
   Timer? _retryTimer;
@@ -125,12 +131,24 @@ class UpdateService extends ChangeNotifier with WidgetsBindingObserver {
     error = null;
     notifyListeners();
     try {
-      final url = Uri.parse(
-          '${HutredConfig.supabaseUrl}/storage/v1/object/public/releases/latest.json'
-          '?t=${DateTime.now().millisecondsSinceEpoch}');
-      final res = await _http.get(url).timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) throw Exception('сервер ответил ${res.statusCode}');
-      final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      Future<Map<String, dynamic>> load(String name) async {
+        final url = Uri.parse(
+            '${HutredConfig.supabaseUrl}/storage/v1/object/public/releases/$name'
+            '?t=${DateTime.now().millisecondsSinceEpoch}');
+        final res = await _http.get(url).timeout(const Duration(seconds: 15));
+        if (res.statusCode != 200) throw Exception('сервер ответил ${res.statusCode}');
+        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      }
+      var j = await load('latest.json');
+      if (isBeta) {
+        try {
+          final b = await load('beta.json');
+          final bb = (b['build'] as num?)?.toInt() ?? 0;
+          if (bb >= ((j['build'] as num?)?.toInt() ?? 0)) j = b;
+        } catch (e) {
+          debugPrint('[Обновление] beta.json: $e');
+        }
+      }
       latestBuild = (j['build'] as num?)?.toInt();
       latestVersion = j['version'] as String?;
       notes = j['notes'] as String?;

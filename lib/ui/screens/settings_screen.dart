@@ -1290,7 +1290,7 @@ class _UpdateCheckTile extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}',
+              Text('Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}${UpdateService.isBeta ? ' · тест' : ''}',
                   style: st.display(22)),
               const SizedBox(height: 4),
               Text(ok ? '● $status' : status,
