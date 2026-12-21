@@ -388,7 +388,9 @@ class AppActions {
         isScrollControlled: true,
         useSafeArea: true,
         showDragHandle: true,
-        builder: (_) => SizedBox(height: MediaQuery.sizeOf(context).height * 0.75, child: picker),
+        builder: (_) => ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+            child: picker),
       );
     }
     return showDialog<String>(
@@ -712,7 +714,7 @@ class _PlaylistPickerState extends State<_PlaylistPicker> {
         if (!p.isFollowed && (_q.isEmpty || p.name.toLowerCase().contains(_q.toLowerCase()))) p,
     ];
     final st = HutredStyle.of(context);
-    Widget row({required Widget leading, required String title, String? sub, bool has = false, required VoidCallback onTap}) =>
+    Widget row({required Widget leading, required String title, String? sub, bool has = false, bool check = true, required VoidCallback onTap}) =>
         _PickRow(
           onTap: onTap,
           child: Row(children: [
@@ -728,7 +730,7 @@ class _PlaylistPickerState extends State<_PlaylistPicker> {
                   Text(sub, style: const TextStyle(fontSize: 13, color: HutredTheme.muted)),
               ]),
             ),
-            if (t != null)
+            if (t != null && check)
               Container(
                 width: 22,
                 height: 22,
@@ -741,7 +743,7 @@ class _PlaylistPickerState extends State<_PlaylistPicker> {
               ),
           ]),
         );
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
         child: Row(children: [
@@ -781,6 +783,7 @@ class _PlaylistPickerState extends State<_PlaylistPicker> {
                 child: Icon(Ic.add, color: HutredTheme.text),
               ),
               title: 'Новый плейлист',
+              check: false,
               onTap: () => Navigator.pop(context, '__new__'),
             ),
             for (final p in lists)
