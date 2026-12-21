@@ -641,6 +641,30 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
         ),
       );
     } else if (wide) {
+      const sortNames = {
+        _PSort.custom: 'Свой порядок',
+        _PSort.title: 'По названию',
+        _PSort.artist: 'По исполнителю',
+        _PSort.recent: 'Недавно добавленные',
+      };
+      // Сортировка, как на телефоне — меню у кнопки.
+      final sortBtn = Builder(
+        builder: (btn) => TextButton.icon(
+          onPressed: () async {
+            final v = await showHMenuFor<_PSort>(btn, items: [
+              HMenuItem(_PSort.custom, Ic.reorder, playlist == null ? 'Сначала новые' : 'Свой порядок'),
+              HMenuItem(_PSort.title, Ic.sort_by_alpha, 'По названию'),
+              HMenuItem(_PSort.artist, Ic.person_outline, 'По исполнителю'),
+              HMenuItem(_PSort.recent, Ic.schedule, 'Недавно добавленные'),
+            ]);
+            if (v != null && mounted) setState(() => _sort = v);
+          },
+          icon: Icon(Ic.swap_vert, size: 18),
+          label: Text(_sort == _PSort.custom && playlist == null
+              ? 'Сначала новые'
+              : sortNames[_sort]!),
+        ),
+      );
       actions = Padding(
         padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
         child: Row(
@@ -656,6 +680,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             if (unfollow != null) unfollow,
             const Spacer(),
             if (search != null) Flexible(child: search),
+            const SizedBox(width: 8),
+            sortBtn,
           ],
         ),
       );

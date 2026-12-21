@@ -176,6 +176,7 @@ String playingFrom(BuildContext context, Track track) {
   final wave = context.watch<WaveService>();
   final store = context.watch<LibraryStore>();
   if (wave.radioLabel != null) return wave.radioLabel!;
+  if (context.watch<PlayerService>().isRecommended(track)) return 'Умное перемешивание';
   if (wave.isWaveTrack(track)) return 'Моя волна';
   final saved = store.byId(track.id) ?? store.findBySource(track.source, track.uri);
   if (saved?.favorite ?? false) return 'Любимые треки';

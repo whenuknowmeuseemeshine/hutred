@@ -730,7 +730,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     const chipTabs = [_Tab.tracks, _Tab.playlists, _Tab.artists, _Tab.albums, _Tab.downloaded];
     final counts = {
-      _Tab.tracks: store.tracks.length,
+      _Tab.tracks: favs.length,
       _Tab.playlists: store.playlists.length + 2,
       _Tab.artists: artists.length,
       _Tab.albums: albums.length,
@@ -884,13 +884,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
             pinned: true,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const PlaylistDetailScreen(playlistId: null))),
-          ),
-        if (hit('Все треки'))
-          _LibItem(
-            art: (_) => _SquareIcon(icon: Ic.library_music_outlined),
-            title: 'Все треки',
-            subtitle: 'Медиатека · ${tracksWord(store.tracks.length)}',
-            onTap: () => setState(() => _phoneAll = false),
           ),
         if (downloadedTracks.isNotEmpty && hit('Скачанные'))
           _LibItem(

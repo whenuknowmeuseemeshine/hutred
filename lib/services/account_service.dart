@@ -883,7 +883,10 @@ class AccountService extends ChangeNotifier {
       await folder.create(recursive: true);
       final local = File('${folder.path}$sep${path.split('/').last}');
       if (await local.exists() && await local.length() > 0) return local.path;
-      final bytes = await _db.storage.from('tracks').download(path);
+      final bytes = await _db.storage
+          .from('tracks')
+          .download(path)
+          .timeout(const Duration(seconds: 45));
       // Сначала во временный файл: недокачанный файл не должен выглядеть готовым.
       final part = File('${local.path}.part');
       await part.writeAsBytes(bytes, flush: true);

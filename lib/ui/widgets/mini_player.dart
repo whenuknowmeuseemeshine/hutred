@@ -112,7 +112,10 @@ class MiniPlayer extends StatelessWidget {
                           if (player.error == null && player.isRecommended(track)) const SmartMark(),
                           Flexible(child:                         GestureDetector(
                           child: Text(
-                          player.error ?? track.artist,
+                          player.error ??
+                              (player.isRecommended(track)
+                                  ? '${track.artist} · Умное перемешивание'
+                                  : track.artist),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -264,7 +267,11 @@ class PlayerBar extends StatelessWidget {
                                 onTap: player.error != null || !HutredTheme.desktop
                                     ? null
                                     : () => openArtist(context, track.artist),
-                                child: Text(player.error ?? track.artist,
+                                child: Text(
+                                    player.error ??
+                                        (player.isRecommended(track)
+                                            ? '${track.artist} · Умное перемешивание'
+                                            : track.artist),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

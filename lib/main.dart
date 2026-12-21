@@ -309,6 +309,8 @@ Future<void> main(List<String> args) async {
     await account.forgetCloudFile(t);
   };
   player.findOnline = transfer.findPlayable;
+  store.addListener(player.refreshMarks);
+  player.isSaved = (t) => store.byId(t.id) != null || store.findBySource(t.source, t.uri) != null;
   player.isOffline = () => !offline.online;
   // Интернет вернулся, а аккаунт потерялся (запуск без сети) — восстанавливаем.
   offline.addListener(() {
