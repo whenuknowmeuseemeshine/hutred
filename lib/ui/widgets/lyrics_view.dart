@@ -190,6 +190,8 @@ class _LyricsPanelState extends State<LyricsPanel> {
         content: SizedBox(
           width: 520,
           child: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             maxLines: 14,
             minLines: 8,

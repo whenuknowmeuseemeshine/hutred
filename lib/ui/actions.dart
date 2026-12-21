@@ -241,6 +241,8 @@ class AppActions {
         content: SizedBox(
           width: 460,
           child: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             autofocus: true,
             decoration: InputDecoration(
@@ -456,6 +458,8 @@ class AppActions {
       builder: (d) => AlertDialog(
         title: Text(title),
         content: TextField(
+          // Ровная строка: буквы не прыгают при наборе.
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
           controller: ctrl,
           autofocus: true,
           decoration: InputDecoration(hintText: hint),
@@ -535,14 +539,20 @@ class AppActions {
               ),
               const SizedBox(height: 16),
               TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: title,
                   decoration: const InputDecoration(labelText: 'Название')),
               const SizedBox(height: 10),
               TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: artist,
                   decoration: const InputDecoration(labelText: 'Исполнитель')),
               const SizedBox(height: 10),
               TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: album,
                   decoration: const InputDecoration(labelText: 'Альбом')),
             ],
@@ -761,6 +771,8 @@ class _PlaylistPickerState extends State<_PlaylistPicker> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             onChanged: (v) => setState(() => _q = v.trim()),
             decoration: InputDecoration(
               hintText: 'Найти плейлист',

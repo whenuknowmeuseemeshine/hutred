@@ -246,6 +246,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           ),
           const SizedBox(height: 14),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: url,
             readOnly: p.isLinked,
             decoration: const InputDecoration(
@@ -868,11 +870,15 @@ class _EditPlaylistDialogState extends State<_EditPlaylistDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(
+                    // Ровная строка: буквы не прыгают при наборе.
+                    strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                     controller: _name,
                     decoration: const InputDecoration(labelText: 'Название'),
                   ),
                   const SizedBox(height: 10),
                   TextField(
+                    // Ровная строка: буквы не прыгают при наборе.
+                    strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                     controller: _desc,
                     minLines: 3,
                     maxLines: 5,

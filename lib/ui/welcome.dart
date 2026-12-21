@@ -166,6 +166,8 @@ class _ArtistPickerScreenState extends State<ArtistPickerScreen> {
                 ),
                 const SizedBox(height: 20),
                 TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: _query,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _search(),

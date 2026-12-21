@@ -255,32 +255,29 @@ class ShuffleIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final c = color ?? (on ? accent : Colors.white70);
-    return SizedBox(
-      width: size,
-      height: size + 9,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, false)),
-          const SizedBox(height: 2),
-          // Под значком: точка — обычное перемешивание, звёздочка — умное.
-          SizedBox(
+    // Значок того же размера, что соседние кнопки, — иначе он стоял выше их.
+    // Точка или звёздочка висят под ним и в раскладке места не занимают.
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(clipBehavior: Clip.none, children: [
+        CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, false)),
+        if (on)
+          Positioned(
+            left: (size - 7) / 2,
+            top: size + 1,
             width: 7,
             height: 7,
-            child: !on
-                ? null
-                : smart
-                    ? CustomPaint(painter: _SparklePainter(c))
-                    : Center(
-                        child: Container(
-                          width: 4,
-                          height: 4,
-                          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                        ),
-                      ),
+            child: smart
+                ? CustomPaint(painter: _SparklePainter(c))
+                : Center(
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                    ),
+                  ),
           ),
-        ],
-      ),
+      ]),
     );
   }
 }

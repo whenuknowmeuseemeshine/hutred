@@ -205,6 +205,8 @@ class SignInFormState extends State<SignInForm> {
         ),
         const SizedBox(height: 24),
         TextField(
+          // Ровная строка: буквы не прыгают при наборе.
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           autofillHints: _register
@@ -217,6 +219,8 @@ class SignInFormState extends State<SignInForm> {
         if (_register) ...[
           const SizedBox(height: 12),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _username,
             autofillHints: const [AutofillHints.newUsername],
             decoration: const InputDecoration(
@@ -228,6 +232,8 @@ class SignInFormState extends State<SignInForm> {
         ],
         const SizedBox(height: 12),
         TextField(
+          // Ровная строка: буквы не прыгают при наборе.
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
           controller: _password,
           obscureText: true,
           autofillHints: [
@@ -560,6 +566,8 @@ Future<void> _editUsername(BuildContext context) async {
         return AlertDialog(
           title: const Text('Логин'),
           content: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             autofocus: true,
             onSubmitted: (_) => save(),
@@ -639,6 +647,8 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
         width: 360,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _p1,
             obscureText: true,
             autofocus: true,
@@ -650,6 +660,8 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
           ),
           const SizedBox(height: 12),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _p2,
             obscureText: true,
             onSubmitted: (_) => _save(),

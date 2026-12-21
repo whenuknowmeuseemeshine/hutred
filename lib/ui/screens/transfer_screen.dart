@@ -191,6 +191,8 @@ class _TransferScreenState extends State<TransferScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _input,
               enabled: !busy,
               minLines: _src == 'text' ? 4 : 1,
@@ -432,6 +434,8 @@ class _TransferScreenState extends State<TransferScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: _name,
                   style: const TextStyle(fontSize: 14),
                   decoration: const InputDecoration(
@@ -623,6 +627,8 @@ class _TransferScreenState extends State<TransferScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _input,
               enabled: !busy,
               minLines: multi ? 5 : 1,
@@ -773,6 +779,8 @@ class _TransferScreenState extends State<TransferScreen> {
             const StyleCaption('Куда сложить'),
             const SizedBox(height: 10),
             TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _name,
               decoration: const InputDecoration(
                 hintText: 'Название плейлиста',

@@ -235,6 +235,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
           const StyleCaption('Добавить друга'),
           const SizedBox(height: 10),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _name,
             onSubmitted: (_) => _send(),
             decoration: const InputDecoration(prefixText: '@', hintText: 'логин друга'),
@@ -317,6 +319,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
             width: wide ? 280 : 200,
             height: 40,
             child: TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _find,
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(

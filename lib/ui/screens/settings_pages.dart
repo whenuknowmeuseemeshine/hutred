@@ -2334,6 +2334,8 @@ class _AdminPageState extends State<_AdminPage> {
         builder: (d) => AlertDialog(
           title: const Text('Адрес сервера'),
           content: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             autofocus: true,
             decoration: const InputDecoration(hintText: 'https://1-2-3-4.sslip.io'),
@@ -2499,6 +2501,8 @@ class _CrossfadeSecondsFieldState extends State<_CrossfadeSecondsField> {
     return SizedBox(
       width: 74,
       child: TextField(
+        // Ровная строка: буквы не прыгают при наборе.
+        strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
         controller: _c,
         focusNode: _focus,
         enabled: widget.enabled,

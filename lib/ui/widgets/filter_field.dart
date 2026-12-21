@@ -37,6 +37,8 @@ class _FilterFieldState extends State<FilterField> {
       width: widget.width,
       height: 40,
       child: TextField(
+        // Ровная строка: буквы не прыгают при наборе.
+        strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
         controller: _c,
         onChanged: (v) {
           setState(() {});

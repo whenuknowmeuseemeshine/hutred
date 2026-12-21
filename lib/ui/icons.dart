@@ -359,6 +359,18 @@ class Ic {
         _ => LucideIcons.heartCrack,
       };
 
+  static IconData get view_list_rounded => switch (style) {
+        'glass' => Icons.view_list_rounded,
+        'sharp' => Icons.view_list_sharp,
+        _ => LucideIcons.list,
+      };
+
+  static IconData get grid_view_rounded => switch (style) {
+        'glass' => Icons.grid_view_rounded,
+        'sharp' => Icons.grid_view_sharp,
+        _ => LucideIcons.layoutGrid,
+      };
+
   static IconData get history => switch (style) {
         'glass' => Icons.history_rounded,
         'sharp' => Icons.history_sharp,

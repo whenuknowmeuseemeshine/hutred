@@ -206,6 +206,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     // Поле поиска по макету: большая капсула (Моно, Стекло) или рамка (Резкий).
     final field = TextField(
+      // Ровная строка: буквы не прыгают при наборе.
+      strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
       controller: _ctrl,
       focusNode: _focus,
       onChanged: _onChanged,

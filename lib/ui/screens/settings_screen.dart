@@ -740,6 +740,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _group = 0;
 
   Widget _searchField() => TextField(
+        // Ровная строка: буквы не прыгают при наборе.
+        strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
         controller: _search,
         onChanged: (v) => setState(() => _q = v),
         decoration: InputDecoration(
@@ -904,6 +906,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _search,
               onChanged: (v) => setState(() => _q = v),
               decoration: InputDecoration(
@@ -1536,6 +1540,8 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
               Colors.white,
             ], (v) => _set(_hsl.withLightness(v))),
             TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _hex,
               decoration: const InputDecoration(prefixText: '#', labelText: 'HEX'),
               maxLength: 6,
@@ -1740,10 +1746,14 @@ class _SpotifyKeysDialogState extends State<_SpotifyKeysDialog> {
             ),
             const SizedBox(height: 12),
             TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _id,
               decoration: const InputDecoration(labelText: 'Client ID'),
             ),
             TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _secret,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Client Secret'),
@@ -1992,15 +2002,21 @@ class _AiKeyDialogState extends State<_AiKeyDialog> {
                 ],
               ),
               TextField(
+                // Ровная строка: буквы не прыгают при наборе.
+                strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                 controller: _key,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Ключ API'),
               ),
               TextField(
+                // Ровная строка: буквы не прыгают при наборе.
+                strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                 controller: _base,
                 decoration: const InputDecoration(labelText: 'Адрес сервиса'),
               ),
               TextField(
+                // Ровная строка: буквы не прыгают при наборе.
+                strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                 controller: _model,
                 decoration: const InputDecoration(labelText: 'Модель'),
               ),
@@ -2443,6 +2459,8 @@ class _RelayAdminTile extends StatelessWidget {
           builder: (d) => AlertDialog(
             title: const Text('Адрес сервера'),
             content: TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: ctrl,
               autofocus: true,
               decoration: const InputDecoration(hintText: 'https://1-2-3-4.sslip.io'),
@@ -2750,6 +2768,8 @@ class _VpnTileState extends State<_VpnTile> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              // Ровная строка: буквы не прыгают при наборе.
+              strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
               controller: _field,
               enabled: !_busy,
               minLines: 1,
