@@ -212,6 +212,16 @@ class AccountService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[Профиль] $e');
     }
+    // Логин, введённый при регистрации, лежит в данных аккаунта: при
+    // подтверждении почты по письму входа сразу нет, и в профиль он не попадал.
+    // Сохраняем его при первом входе — заново задавать логин не нужно.
+    if ((_username ?? '').isEmpty) {
+      final meta = user?.userMetadata?['username'];
+      if (meta is String && meta.trim().isNotEmpty) {
+        final err = await updateUsername(meta.trim());
+        if (err != null) debugPrint('[Профиль] логин из регистрации: $err');
+      }
+    }
     settings?.adminDevice = isAdmin;
     try {
       final rows = await _db.from('app_config').select('key, value');
@@ -260,10 +270,23 @@ class AccountService extends ChangeNotifier {
     final problem = await checkUsername(name);
     if (problem != null) return problem;
     try {
-      await _db.from('profiles').update({
-        'username': name,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('id', uid);
+      final done = await _db
+          .from('profiles')
+          .update({
+            'username': name,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', uid)
+          .select('id');
+      // Строки профиля ещё нет (на своём сервере её не всегда создаёт
+      // триггер) — создаём.
+      if (done.isEmpty) {
+        await _db.from('profiles').upsert({
+          'id': uid,
+          'username': name,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
       _username = name;
       notifyListeners();
       return null;
