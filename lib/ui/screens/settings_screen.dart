@@ -473,45 +473,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _Section('Сеть'),
           if (XrayVpn.supported) const _VpnTile(),
           const _RelayTile(),
-          SwitchListTile(
-            secondary: Icon(Ic.vpn_lock_outlined),
-            title: const Text('Обход блокировок (для России)'),
-            subtitle: const Text(
-                'Как zapret, но только для Hutred и без прав администратора: '
-                'YouTube, SoundCloud и обложки открываются без VPN. '
-                'Если включён VPN — можно выключить'),
-            value: s.dpiBypass,
-            onChanged: (v) => s.dpiBypass = v,
-          ),
-          SwitchListTile(
-            secondary: Icon(Ic.dns_outlined),
-            title: const Text('Только безопасный DNS'),
-            subtitle: const Text(
-                'Мягкий режим: адреса сайтов через Cloudflare 1.1.1.1 и Google 8.8.8.8, '
-                'без разрезания соединения. Попробуй, если с обычным обходом что-то не грузится'),
-            value: s.dnsOnly,
-            onChanged: s.dpiBypass ? (v) => s.dnsOnly = v : null,
-          ),
-          if (s.dpiBypass && !s.dnsOnly) const _DpiTuneTile(),
-          ValueListenableBuilder<bool>(
-            valueListenable: DpiBypass.zapretRunning,
-            builder: (_, z, __) => !z
-                ? const SizedBox.shrink()
-                : const Padding(
-                    padding: EdgeInsets.fromLTRB(72, 0, 16, 8),
-                    child: Text(
-                        'Запущен zapret — он уже обходит блокировки, встроенный обход отключён',
-                        style: TextStyle(color: HutredTheme.muted, fontSize: 13)),
-                  ),
-          ),
-          ListTile(
-            leading: Icon(Ic.network_check_rounded),
-            title: const Text('Проверить связь'),
-            subtitle: const Text(
-                'Что открывается, а что нет: SoundCloud, Spotify, YouTube, облако. '
-                'Если что-то не играет — пришли скриншот'),
-            onTap: () => showNetCheck(context),
-          ),
           const _Section('YouTube'),
           const _YoutubeLoginTile(),
           const _Section('Загрузки и кэш'),
@@ -535,14 +496,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ['Медиатека', 'Чёрный список']),
     ('Тексты и обложки', Ic.lyrics_outlined, 'Караоке, Spotify, Genius',
         ['Тексты песен', 'Обложки']),
-    ('Сеть и YouTube', Ic.public, 'Обход блокировок, проверка связи, вход в YouTube',
-        ['Сеть', 'YouTube']),
     ('Discord', Ic.headphones, 'Трек в статусе Discord', ['Discord']),
     ('Загрузки и кэш', Ic.download_outlined, 'Скачанное, место на диске',
         ['Загрузки и кэш']),
     ('Обновления', Ic.refresh, 'Версия, автообновление, трей',
         ['Обновления', 'Версия']),
-    ('Админ', Ic.verified_user_outlined, 'Общие ключи для всех', ['Админ']),
+    ('Админ', Ic.verified_user_outlined, 'Общие ключи, сервер, сеть и YouTube',
+        ['Админ', 'Сеть', 'YouTube']),
   ];
 
   /// Раздел → его пункты (с заголовком раздела).

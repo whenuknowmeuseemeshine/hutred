@@ -86,7 +86,7 @@ class MiniPlayer extends StatelessWidget {
               child: Row(
                 children: [
                   Hero(
-                    tag: 'artwork',
+                    tag: 'artwork-mini',
                     child: TrackContextMenu(
                         track: track,
                         child: Artwork(
@@ -239,7 +239,7 @@ class PlayerBar extends StatelessWidget {
                       TrackContextMenu(
                         track: track,
                         child: Hero(
-                            tag: 'artwork', child: Artwork(track: track, size: 52, radius: 6)),
+                            tag: 'artwork-mini', child: Artwork(track: track, size: 52, radius: 6)),
                       ),
                       const SizedBox(width: 12),
                       Flexible(
