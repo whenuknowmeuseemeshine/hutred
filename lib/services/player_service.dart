@@ -1103,6 +1103,11 @@ class PlayerService extends ChangeNotifier {
           throw Exception('iPhone не играет файлы .${fromCloud.split('.').last}, '
               'а онлайн этот трек не нашёлся');
         }
+        // Облако не отдало файл (сервер лежит, нет связи) — играем такой же
+        // трек онлайн, а не показываем ошибку.
+        final online = await findOnline?.call(t).catchError((_) => null);
+        if (token != _loadToken) throw PlayerInterruptedException('Трек переключён');
+        if (online != null && online.source != TrackSource.local) return follow(online);
         if (t.cloudPath == null) onMissingFile?.call(t);
         throw Exception(t.cloudPath == null
             ? 'файл не найден: ${t.uri}'
@@ -1406,7 +1411,18 @@ class PlayerService extends ChangeNotifier {
   bool get smartShuffle => _smart;
 
   /// Трек подмешан рекомендациями (в очереди помечается ✨).
-  bool isRecommended(Track t) => _recommended.contains(t.id);
+  /// Подмешан умным перемешиванием — пока его не добавили к себе:
+  /// добавил трек — звёздочка и «Умное перемешивание» сразу пропадают.
+  bool isRecommended(Track t) =>
+      _recommended.contains(t.id) && !(isSaved?.call(t) ?? false);
+
+  /// Медиатека изменилась: может, подмешанный трек только что добавили.
+  void refreshMarks() {
+    if (_recommended.isNotEmpty) notifyListeners();
+  }
+
+  /// Есть ли трек в медиатеке (ставит main).
+  bool Function(Track t)? isSaved;
 
   /// Источник рекомендаций: по трекам очереди подбирает похожие.
   Future<List<Track>> Function(List<Track> seeds, int count)? recommend;

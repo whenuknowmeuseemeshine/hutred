@@ -42,13 +42,17 @@ class MediaSession extends BaseAudioHandler with SeekHandler {
   }
 
   String? _lastId;
+  bool _lastSmart = false;
 
   void _sync() {
     final t = player.current;
     if (t == null) {
       mediaItem.add(null);
-    } else if (t.id != _lastId || mediaItem.value?.duration != player.duration) {
+    } else if (t.id != _lastId ||
+        mediaItem.value?.duration != player.duration ||
+        _lastSmart != player.isRecommended(t)) {
       _lastId = t.id;
+      _lastSmart = player.isRecommended(t);
       final art = t.artworkUrl;
       Uri? artUri;
       if (art != null) {
@@ -61,7 +65,7 @@ class MediaSession extends BaseAudioHandler with SeekHandler {
       mediaItem.add(MediaItem(
         id: t.id,
         title: t.title,
-        artist: t.artist,
+        artist: _lastSmart ? '${t.artist} • Умное перемешивание' : t.artist,
         album: t.shownAlbum.isEmpty ? null : t.shownAlbum,
         duration: player.duration,
         artUri: artUri,

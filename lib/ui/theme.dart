@@ -178,7 +178,7 @@ class HutredTheme {
       // без наложения двух страниц друг на друга.
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.android: _FadeThrough(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: _CupertinoOpaque(),
         TargetPlatform.windows: _FadeThrough(),
         TargetPlatform.linux: _FadeThrough(),
         TargetPlatform.macOS: _FadeThrough(),
@@ -398,6 +398,30 @@ String tracksWord(int n) {
   return '$n треков';
 }
 
+
+/// iPhone: обычный сдвиг со смахиванием назад, но пока страницы едут,
+/// у них непрозрачный фон. Иначе при прозрачном «живом» фоне обе страницы
+/// просвечивали друг сквозь друга («заслойка»).
+class _CupertinoOpaque extends PageTransitionsBuilder {
+  const _CupertinoOpaque();
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
+      Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+    final moving = Listenable.merge([animation, secondaryAnimation]);
+    final opaque = AnimatedBuilder(
+      animation: moving,
+      child: child,
+      builder: (context, ch) {
+        final still = animation.status == AnimationStatus.completed &&
+            secondaryAnimation.status == AnimationStatus.dismissed;
+        return ColoredBox(color: still ? Colors.transparent : Colors.black, child: ch);
+      },
+    );
+    return const CupertinoPageTransitionsBuilder()
+        .buildTransitions(route, context, animation, secondaryAnimation, opaque);
+  }
+}
 
 /// Переход «через затухание»: уходящая страница гаснет в первой половине,
 /// новая проявляется во второй. Дёшево и без просвечивания.
