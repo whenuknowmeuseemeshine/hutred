@@ -1081,7 +1081,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Center(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Скачанных плейлистов пока нет. Скачать — кнопка ⬇ на странице плейлиста',
+              child: Text('Скачанных плейлистов пока нет. Скачать — кнопка «Скачать» на странице плейлиста',
                   textAlign: TextAlign.center, style: TextStyle(color: HutredTheme.muted)),
             ),
           ),
@@ -1096,7 +1096,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _openDownloaded(BuildContext context, List<Track> tracks) {
     if (tracks.isEmpty) {
-      AppActions.toast(context, 'Скачанных треков пока нет. Скачать — в меню трека или ⬇ у плейлиста');
+      AppActions.toast(context, 'Скачанных треков пока нет. Скачать — в меню трека или кнопкой «Скачать» у плейлиста');
       return;
     }
     Navigator.of(context).push(MaterialPageRoute(

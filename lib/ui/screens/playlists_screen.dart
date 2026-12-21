@@ -744,8 +744,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       padding: const EdgeInsets.all(32),
       child: Text(
         playlist == null
-            ? 'Нажми ♥ у трека, чтобы он появился здесь'
-            : 'Добавляй треки через меню ⋮ → «Добавить в плейлист»',
+            ? 'Добавь трек в любимые — он появится здесь'
+            : 'Добавляй треки через меню трека → «Добавить в плейлист»',
         textAlign: TextAlign.center,
         style: const TextStyle(color: HutredTheme.muted),
       ),

@@ -161,7 +161,7 @@ class _ArtistPickerScreenState extends State<ArtistPickerScreen> {
                 ],
                 const Text(
                   'Выбери пару любимых исполнителей — «Моя волна» сразу начнёт '
-                  'подбирать похожее. Потом подстроится под твои ♥.',
+                  'подбирать похожее. Потом подстроится под твои лайки.',
                   style: TextStyle(color: HutredTheme.muted),
                 ),
                 const SizedBox(height: 20),

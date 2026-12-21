@@ -480,7 +480,7 @@ class JamService extends ChangeNotifier {
       }
     });
     if (groups.isEmpty) {
-      throw Exception('Пока не из чего собрать микс — поставьте ♥ любимым трекам');
+      throw Exception('Пока не из чего собрать микс — добавьте треки в любимые');
     }
     await wave.startCustom([for (final g in groups) ...g],
         label: groups.length > 1 ? 'Микс джема · поровну от каждого' : 'Микс джема',

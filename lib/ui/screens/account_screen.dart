@@ -441,7 +441,7 @@ class _Profile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Свои файлы хранятся в облаке и есть на всех устройствах '
-              '(до 50 МБ на файл, всего 1 ГБ бесплатно). $cloudStatus.',
+              '(до 200 МБ на файл). $cloudStatus.',
               style: const TextStyle(color: HutredTheme.muted, height: 1.45),
             ),
             const SizedBox(height: 12),

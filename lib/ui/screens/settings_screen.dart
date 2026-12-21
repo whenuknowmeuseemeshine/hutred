@@ -271,7 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Добавленные треки сразу в любимые'),
             subtitle: const Text(
-                'Как в Spotify: всё, что добавляешь, получает ♥ и скачивается '
+                'Как в Spotify: всё, что добавляешь, попадает в любимые и скачивается '
                 'вместе с любимыми, если они скачаны'),
             value: s.autoFavorite,
             onChanged: (v) => s.autoFavorite = v,
@@ -1794,7 +1794,7 @@ class _DownloadsTileState extends State<_DownloadsTile> {
       subtitle: Text(
         'Скачано: ${tracksWord(off.count)}, $mb МБ'
         '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}. '
-        'Играют без интернета. Скачать — в меню трека или кнопкой ⬇ у плейлиста.',
+        'Играют без интернета. Скачать — в меню трека или кнопкой «Скачать» у плейлиста.',
       ),
       trailing: TextButton(
         onPressed: off.count == 0 && off.pending == 0
@@ -2269,7 +2269,7 @@ class _BlacklistTiles extends StatelessWidget {
         ListTile(
           leading: Icon(Ic.thumb_down_outlined),
           title: Text('Скрытые треки: ${wave.dislikedCount}'),
-          subtitle: const Text('Треки с 👎 не играют в очередях, плейлистах и волне'),
+          subtitle: const Text('Треки с «Не нравится» не играют в очередях, плейлистах и волне'),
           trailing: TextButton(
             onPressed: wave.dislikedCount == 0 ? null : wave.resetDislikes,
             child: const Text('Вернуть все'),

@@ -291,7 +291,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
           wave.unfollow('${d.id}');
         } else {
           wave.follow('${d.id}', d.name, d.picture);
-          AppActions.toast(context, 'Новые релизы ${d.name} появятся в «Что нового» 🔔');
+          AppActions.toast(context, 'Новые релизы ${d.name} появятся в «Что нового»');
         }
       },
     );

@@ -111,7 +111,7 @@ class WaveScreen extends StatelessWidget {
                         else
                           const StylePanel(
                             child: Text(
-                              'Нажми на круг — волна подберёт музыку по трекам с ♥ и тому, '
+                              'Нажми на круг — волна подберёт музыку по любимым трекам и тому, '
                               'что ты часто слушаешь. Лайк делает похожее чаще, '
                               '«не нравится» убирает трек навсегда.',
                               style: TextStyle(color: HutredTheme.muted, height: 1.45),
@@ -143,7 +143,7 @@ class WaveScreen extends StatelessWidget {
               if (!phoneLayout) ...[
                 const SizedBox(height: 8),
                 const Text(
-                  'Подбирается по трекам с ♥ и тем, что ты часто слушаешь. '
+                  'Подбирается по любимым трекам и тем, что ты часто слушаешь. '
                   'Лайк делает похожее чаще, дизлайк убирает трек навсегда.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: HutredTheme.muted, height: 1.4),
@@ -219,7 +219,7 @@ class WaveScreen extends StatelessWidget {
                 SizedBox(height: phoneLayout ? 12 : 28),
                 if (store.favorites.isEmpty)
                   const Text(
-                    'Совет: поставь ♥ нескольким любимым трекам — волна станет точнее.',
+                    'Совет: добавь в любимые несколько треков — волна станет точнее.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: HutredTheme.muted, fontSize: 13),
                   ),

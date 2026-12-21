@@ -24,7 +24,7 @@ const _pageSubtitles = {
   'Сеть и YouTube': 'Как Hutred достаёт музыку, если что-то заблокировано',
   'Discord': 'Друзья в Discord видят, что ты слушаешь',
   'Загрузки и кэш': 'Что лежит на диске и сколько места занимает',
-  'Обновления': 'Версия и как Hutred живёт на компьютере',
+  'Обновления': 'Версия и что нового',
   'Админ': 'Общие ключи, сервер, сеть и YouTube — для всех пользователей Hutred',
 };
 
@@ -147,7 +147,7 @@ class _LookSections extends StatelessWidget {
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (final c in accentPresets)
             _Swatch2(color: c, selected: s.accent.toARGB32() == c.toARGB32(), onTap: () => s.accent = c),
-          SkButton(isPreset ? 'Свой…' : 'Свой ✓', height: 30,
+          SkButton(isPreset ? 'Свой…' : 'Свой', height: 30,
               onTap: () => pickColor('Свой акцентный цвет', s.accent, (c) => s.accent = c)),
         ]),
       ),
@@ -1094,7 +1094,7 @@ class _LibraryPageState extends State<_LibraryPage> {
               const Text('Добавленное — сразу в любимые',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('Как в Spotify: получает ♥ и качается с любимыми', style: k.small),
+              Text('Как в Spotify: сразу попадает в любимые и скачивается', style: k.small),
             ]),
           ),
           const SizedBox(width: 12),
@@ -1173,7 +1173,7 @@ class _LibraryPageState extends State<_LibraryPage> {
         if (hidden.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Text('Треки с 👎 не играют в очередях, плейлистах и волне. Пока таких нет',
+            child: Text('Треки с «Не нравится» не играют в очередях, плейлистах и волне. Пока таких нет',
                 style: k.sub),
           )
         else
@@ -1928,7 +1928,7 @@ class _DownloadsPageState extends State<_DownloadsPage> {
         Text(
           '${tracksWord(off.count)} играют без интернета'
           '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}. '
-          'Скачать — в меню трека или кнопкой ⬇ у плейлиста',
+          'Скачать — в меню трека или кнопкой «Скачать» у плейлиста',
           style: k.sub,
         ),
         SkRow(
@@ -2119,7 +2119,7 @@ class _UpdatesPage extends StatelessWidget {
       ),
     );
 
-    final notes = (u.notes ?? '').trim();
+    final notes = (u.notes ?? '').replaceAll(RegExp(r'\s*\(#\d+\)'), '').trim();
     final news = SkCard(
       child: SkGap(gap: 12, children: [
         const SkCap('Что нового'),
