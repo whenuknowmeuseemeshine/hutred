@@ -132,22 +132,23 @@ class MiniPlayer extends StatelessWidget {
                   ),
                   const DevicesButton(),
                   if (HutredTheme.desktop && width >= 380) LikeButtons(track: track),
-                  player.loading && player.playing
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox.square(
-                              dimension: 22,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2)),
-                        )
-                      : style.mono
+                  // Пока грузится, кнопка остаётся кнопкой: нажал — пауза.
+                  style.mono
                           ? IconButton(
-                              tooltip: player.playing ? 'Пауза' : 'Играть',
+                              tooltip: player.wantsPlay ? 'Пауза' : 'Играть',
                               iconSize: 32,
                               onPressed: player.togglePlay,
-                              icon: SwapIcon(player.playing
-                                  ? Ic.pause_rounded
-                                  : Ic.play_arrow_rounded),
+                              icon: SizedBox.square(
+                                dimension: 32,
+                                child: Center(
+                                  child: PlayGlyph(
+                                    loading: player.showLoading,
+                                    child: SwapIcon(player.wantsPlay
+                                        ? Ic.pause_rounded
+                                        : Ic.play_arrow_rounded),
+                                  ),
+                                ),
+                              ),
                             )
                           // Стекло — белый круг, Резкий — квадрат цвета акцента.
                           : Padding(
@@ -160,11 +161,19 @@ class MiniPlayer extends StatelessWidget {
                                   onTap: player.togglePlay,
                                   child: SizedBox.square(
                                     dimension: 44,
-                                    child: Icon(
-                                      player.playing ? Ic.pause_rounded : Ic.play_arrow_rounded,
-                                      color: style.glass
-                                          ? const Color(0xFF06221F)
-                                          : HutredTheme.onAccent(scheme.primary),
+                                    child: Center(
+                                      child: PlayGlyph(
+                                        loading: player.showLoading,
+                                        ringColor: style.glass
+                                            ? const Color(0xFF06221F)
+                                            : HutredTheme.onAccent(scheme.primary),
+                                        child: Icon(
+                                          player.wantsPlay ? Ic.pause_rounded : Ic.play_arrow_rounded,
+                                          color: style.glass
+                                              ? const Color(0xFF06221F)
+                                              : HutredTheme.onAccent(scheme.primary),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),

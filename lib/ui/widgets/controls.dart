@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -151,24 +152,16 @@ class TransportControls extends StatelessWidget {
               foregroundColor: playFg,
             ),
             onPressed: player.togglePlay,
-            child: player.loading && player.playing // на паузе не крутится
-                ? Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox.square(
-                          dimension: 24,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2.5, color: playFg)),
-                      // Грузится, но на паузе: значок «play» внутри кольца.
-                      if (player.pausePending)
-                        Icon(Ic.play_arrow_rounded, size: 16, color: playFg),
-                    ],
-                  )
-                : SwapIcon(
-                    player.playing
-                        ? Ic.pause_rounded
-                        : Ic.play_arrow_rounded,
-                    size: playSize * 0.55),
+            // Кольцо и значок никогда не рисуются вместе; на паузе кольца нет.
+            child: PlayGlyph(
+              loading: player.showLoading,
+              ringSize: 24,
+              ringWidth: 2.5,
+              ringColor: playFg,
+              child: SwapIcon(
+                  player.wantsPlay ? Ic.pause_rounded : Ic.play_arrow_rounded,
+                  size: playSize * 0.55),
+            ),
           ),
         ),
         IconButton(
@@ -192,6 +185,70 @@ class TransportControls extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Значок «играть/пауза», который на время загрузки сменяется кольцом.
+/// Кольцо появляется не сразу: скачанные треки открываются мгновенно,
+/// и без задержки кнопка моргала бы на каждом.
+class PlayGlyph extends StatefulWidget {
+  const PlayGlyph({
+    super.key,
+    required this.loading,
+    required this.child,
+    this.ringSize = 22,
+    this.ringWidth = 2,
+    this.ringColor,
+  });
+
+  final bool loading;
+  final Widget child;
+  final double ringSize;
+  final double ringWidth;
+  final Color? ringColor;
+
+  @override
+  State<PlayGlyph> createState() => _PlayGlyphState();
+}
+
+class _PlayGlyphState extends State<PlayGlyph> {
+  Timer? _timer;
+  bool _ring = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.loading) _arm();
+  }
+
+  @override
+  void didUpdateWidget(PlayGlyph old) {
+    super.didUpdateWidget(old);
+    if (widget.loading == old.loading) return;
+    _timer?.cancel();
+    _ring = false;
+    if (widget.loading) _arm();
+  }
+
+  void _arm() {
+    _timer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _ring = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ring && widget.loading
+      ? SizedBox.square(
+          dimension: widget.ringSize,
+          child: CircularProgressIndicator(
+              strokeWidth: widget.ringWidth, color: widget.ringColor),
+        )
+      : widget.child;
 }
 
 class VolumeSlider extends StatelessWidget {
