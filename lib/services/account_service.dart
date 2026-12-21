@@ -824,10 +824,14 @@ class AccountService extends ChangeNotifier {
   Future<void> uploadLocalFiles() async {
     final uid = user?.id;
     if (uid == null || _uploading || settings?.cloudFiles == false) return;
+    // Раз за запуск сверяемся с сервером: после переезда на свой сервер часть
+    // файлов в облаке пропала, хотя у трека записан путь. Если файл есть на
+    // этом устройстве — загружаем его заново, и он снова играет везде.
+    final missing = await _missingInCloud(uid);
     final todo = store.tracks
         .where((t) =>
             t.source == TrackSource.local &&
-            t.cloudPath == null &&
+            (t.cloudPath == null || missing.contains(t.cloudPath)) &&
             !_skipUpload.contains(t.id) &&
             File(t.uri).existsSync())
         .toList();
@@ -870,6 +874,35 @@ class AccountService extends ChangeNotifier {
     }
     // Новые записи (cloudPath) — сразу на другие устройства.
     unawaited(syncNow());
+  }
+
+  bool _cloudChecked = false;
+
+  /// Пути облачных файлов этого пользователя, которых на сервере нет.
+  Future<Set<String>> _missingInCloud(String uid) async {
+    if (_cloudChecked) return const {};
+    final withPath = store.tracks
+        .where((t) => t.source == TrackSource.local && t.cloudPath != null && File(t.uri).existsSync())
+        .toList();
+    if (withPath.isEmpty) return const {};
+    try {
+      final have = <String>{};
+      for (var offset = 0;; offset += 1000) {
+        final page = await _db.storage
+            .from('tracks')
+            .list(path: uid, searchOptions: SearchOptions(limit: 1000, offset: offset))
+            .timeout(const Duration(seconds: 20));
+        have.addAll(page.map((o) => '$uid/${o.name}'));
+        if (page.length < 1000) break;
+      }
+      _cloudChecked = true;
+      final missing = {for (final t in withPath) if (!have.contains(t.cloudPath)) t.cloudPath!};
+      if (missing.isNotEmpty) debugPrint('[Облако файлов] нет на сервере: ${missing.length}, загружаю заново');
+      return missing;
+    } catch (e) {
+      debugPrint('[Облако файлов] сверка: $e');
+      return const {};
+    }
   }
 
   /// Путь к файлу трека: скачивает копию из облака в кэш, если её ещё нет.
