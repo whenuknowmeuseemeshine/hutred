@@ -88,10 +88,9 @@ class Sk {
 
   double get titleSize => glass ? 30 : sharp ? 40 : 36;
 
-  TextStyle get capStyle => st.caption(color: muted, size: 12).copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-      );
+  TextStyle get capStyle => sharp
+      ? st.caption(color: muted, size: 12).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1)
+      : TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: text);
   TextStyle get h => const TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
   TextStyle get sub => TextStyle(fontSize: 13, color: muted, height: 1.35);
   TextStyle get small => TextStyle(fontSize: 12, color: muted, height: 1.35);
@@ -126,7 +125,7 @@ class SkCap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: Sk.of(context).capStyle);
+      Text(Sk.of(context).sharp ? text.toUpperCase() : text, style: Sk.of(context).capStyle);
 }
 
 /// Переключатель 44×26 по макету.

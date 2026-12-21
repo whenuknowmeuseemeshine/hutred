@@ -18,6 +18,7 @@ import 'account_screen.dart';
 import '../icons.dart';
 import '../widgets/style_bits.dart';
 import '../../services/jam_service.dart';
+import '../widgets/h_controls.dart';
 
 /// Друзья: добавить по логину, заявки, список друзей и их медиатеки.
 class FriendsScreen extends StatefulWidget {
@@ -258,7 +259,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final privacy = StylePanel(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(children: [
-        SwitchListTile(
+        HSwitchTile(
           title: const Text('Показывать, что я в сети'),
           subtitle: const Text('и что слушаю сейчас'),
           value: settings.shareOnline,
@@ -267,7 +268,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             jam.refreshPresence();
           },
         ),
-        SwitchListTile(
+        HSwitchTile(
           title: const Text('Показывать мою медиатеку друзьям'),
           subtitle: const Text('Отдельный трек можно скрыть в его меню'),
           value: f.libraryPublic,
@@ -595,18 +596,18 @@ class _Avatar extends StatelessWidget {
       return Container(
         width: radius * 2,
         height: radius * 2,
-        color: scheme.primary,
+        color: const Color(0xFF2E2E2E),
         alignment: Alignment.center,
         child: url == null
             ? Text((info.username ?? '?')[0].toUpperCase(),
-                style: TextStyle(fontWeight: FontWeight.w800, color: scheme.onPrimary))
+                style: TextStyle(fontWeight: FontWeight.w800, color: const Color(0xFFE0E0E0)))
             : Image.network(url, fit: BoxFit.cover, width: radius * 2, height: radius * 2),
       );
     }
     return CircleAvatar(
       radius: radius,
-      backgroundColor: scheme.primary,
-      foregroundColor: scheme.onPrimary,
+      backgroundColor: const Color(0xFF2E2E2E),
+      foregroundColor: const Color(0xFFE0E0E0),
       foregroundImage: url == null ? null : netImage(url),
       onForegroundImageError: url == null ? null : (_, __) {},
       child: Text((info.username ?? '?')[0].toUpperCase(),

@@ -65,7 +65,7 @@ class StyleCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = HutredStyle.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    return Text(text.toUpperCase(),
+    return Text(st.sharp ? text.toUpperCase() : text,
         style: st.caption(
             color: color ?? (st.sharp ? accent : const Color(0xFFA3A3A3))));
   }

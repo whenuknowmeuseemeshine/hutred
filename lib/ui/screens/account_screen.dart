@@ -12,6 +12,7 @@ import '../widgets/user_avatar.dart';
 import '../icons.dart';
 import '../widgets/style_bits.dart';
 import '../../services/friends_service.dart';
+import '../widgets/h_controls.dart';
 
 /// Вход, регистрация и состояние синхронизации.
 class AccountScreen extends StatelessWidget {
@@ -430,7 +431,7 @@ class _Profile extends StatelessWidget {
           children: [
             Row(children: [
               const Expanded(child: StyleCaption('Облако')),
-              Switch(
+              HSwitch(
                 value: settings.cloudFiles,
                 onChanged: (v) {
                   settings.cloudFiles = v;

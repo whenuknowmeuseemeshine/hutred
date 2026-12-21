@@ -415,8 +415,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
                       fresh
-                          ? 'НОВОЕ${when.isEmpty ? '' : ' · ${when.toUpperCase()}'}'
-                          : 'ПОСЛЕДНИЙ РЕЛИЗ${when.isEmpty ? '' : ' · ${when.toUpperCase()}'}',
+                          ? 'Новое${when.isEmpty ? '' : ' · $when'}'
+                          : 'Последний релиз${when.isEmpty ? '' : ' · $when'}',
                       style: st.caption(color: fresh ? k.ok : k.muted, size: 11).copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(latest.title,

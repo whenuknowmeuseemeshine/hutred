@@ -467,6 +467,12 @@ class Ic {
         _ => LucideIcons.ellipsisVertical,
       };
 
+  static IconData get more_horiz => switch (style) {
+        'glass' => Icons.more_horiz_rounded,
+        'sharp' => Icons.more_horiz_sharp,
+        _ => LucideIcons.ellipsis,
+      };
+
   static IconData get move_down => switch (style) {
         'glass' => Icons.move_down_rounded,
         'sharp' => Icons.move_down_sharp,

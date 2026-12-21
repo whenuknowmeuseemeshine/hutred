@@ -61,13 +61,22 @@ class HutredStyle extends ThemeExtension<HutredStyle> {
       );
 
   /// Мелкая подпись над разделом: у «Резкого» — моноширинная, как в макете.
-  TextStyle caption({Color? color, double size = 12}) => TextStyle(
-        fontFamily: sharp ? 'JetBrainsMono' : font,
-        fontSize: sharp ? size - 0.5 : size,
-        fontWeight: sharp ? FontWeight.w500 : FontWeight.w700,
-        letterSpacing: sharp ? 0.6 : 1.2,
-        color: color,
-      );
+  /// У остальных — обычный жирный подзаголовок, без капса и разрядки.
+  TextStyle caption({Color? color, double size = 12}) => sharp
+      ? TextStyle(
+          fontFamily: 'JetBrainsMono',
+          fontSize: size - 0.5,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.6,
+          color: color,
+        )
+      : TextStyle(
+          fontFamily: font,
+          fontSize: size + 3,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+          color: color == null ? null : Color.lerp(color, const Color(0xFFF5F5F5), 0.6),
+        );
 
   /// Форма кнопок: капсула или прямоугольник.
   OutlinedBorder get buttonShape => sharp
@@ -110,6 +119,11 @@ class HutredTheme {
     ).copyWith(
       primary: accent,
       onPrimary: onAccent(accent),
+      // Аватары-буквы и прочие «контейнеры» — серые, без бирюзы от seed-цвета.
+      primaryContainer: const Color(0xFF2E2E2E),
+      onPrimaryContainer: const Color(0xFFE0E0E0),
+      tertiaryContainer: const Color(0xFF2E2E2E),
+      onTertiaryContainer: const Color(0xFFE0E0E0),
       secondaryContainer: Color.alphaBlend(accent.withValues(alpha: 0.22), bg.raised),
       onSecondaryContainer: text,
       surface: bg.surface,

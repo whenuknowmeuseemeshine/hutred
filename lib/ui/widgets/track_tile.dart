@@ -321,58 +321,84 @@ class TrackTile extends StatelessWidget {
 }
 
 /// Пункты меню трека — одинаковые для «⋮» и для правого клика.
-List<PopupMenuEntry<String>> trackMenuItems(BuildContext context, Track track,
+/// Редкое («Скрыть от друзей», правки для всех) — в подменю «Ещё».
+List<HMenuItem<String>> trackMenuItems(BuildContext context, Track track,
     {bool canRemoveFromPlaylist = false, bool compact = false, bool inFavorites = false}) {
   final store = context.read<LibraryStore>();
   final saved = store.byId(track.id) ?? store.findBySource(track.source, track.uri);
   final inLibrary = saved != null;
   final acc = context.read<AccountService>();
   final hasArtist = splitArtists(track.artist).isNotEmpty;
-  PopupMenuItem<String> item(String value, IconData icon, String text) => PopupMenuItem(
-        value: value,
-        height: 40,
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: Colors.white70),
-            const SizedBox(width: 12),
-            Text(text),
-          ],
-        ),
-      );
+  final t = saved ?? track;
+  HMenuItem<String> item(String value, IconData icon, String text, {bool danger = false}) =>
+      HMenuItem(value, icon, text, danger: danger);
   return [
-    item('radio', Ic.graphic_eq_rounded, 'Джем по треку'),
-    if (context.read<JamService>().active) item('jamAdd', Ic.group_add_outlined, 'Добавить в джем'),
-    item('next', Ic.playlist_play, 'Играть следующим'),
-    item('queue', Ic.queue_music, 'Добавить в очередь'),
-    if (hasArtist) item('artist', Ic.person_outline, 'К исполнителю'),
-    if (context.read<WaveService>().isDisliked(track))
-      item('undislike', Ic.thumb_down, 'Вернуть трек (снова играть)')
-    else
-      item('dislike', Ic.thumb_down_outlined, 'Не нравится — скрыть'),
-    if (hasArtist) item('block', Ic.block, 'Не показывать исполнителя…'),
-    if (context.read<OfflineService>().isDownloaded(track))
-      item('undownload', Ic.download_done, 'Удалить загрузку')
-    else
-      item('download', Ic.download_outlined, 'Скачать'),
-    const PopupMenuDivider(),
-    item('playlist', Ic.add_circle_outline, 'Добавить в плейлист…'),
+    item('playlist', Ic.add_circle_outline, 'Добавить в плейлист'),
     if (!inLibrary) item('library', Ic.library_add_outlined, 'Добавить в медиатеку'),
     if (inLibrary && !compact && !inFavorites)
       item('fav', saved.favorite ? Ic.favorite : Ic.favorite_border,
           saved.favorite ? 'Убрать из любимых' : 'В любимые'),
+    item('next', Ic.playlist_play, 'Играть следующим'),
+    item('queue', Ic.queue_music, 'Добавить в очередь'),
+    if (context.read<JamService>().active) item('jamAdd', Ic.group_add_outlined, 'Добавить в джем'),
+    const HMenuItem.divider(),
+    item('radio', Ic.graphic_eq_rounded, 'Джем по треку'),
+    if (hasArtist) item('artist', Ic.person_outline, 'К исполнителю'),
+    if (context.read<OfflineService>().isDownloaded(track))
+      item('undownload', Ic.download_done, 'Удалить загрузку')
+    else
+      item('download', Ic.download_outlined, 'Скачать'),
+    const HMenuItem.divider(),
+    if (context.read<WaveService>().isDisliked(track))
+      item('undislike', Ic.thumb_down, 'Вернуть трек')
+    else
+      item('dislike', Ic.thumb_down_outlined, 'Не нравится'),
+    if (hasArtist) item('block', Ic.block, 'Не показывать исполнителя'),
     if (inLibrary) ...[
-      const PopupMenuDivider(),
-      item('edit', Ic.edit_outlined, 'Изменить сведения…'),
+      item('edit', Ic.edit_outlined, 'Изменить сведения'),
       item('refresh', Ic.refresh_rounded, 'Обновить трек'),
-      // Редкое — в «Ещё», чтобы меню было короче.
-      if (acc.signedIn) item('more', Ic.more_vert, 'Ещё…'),
     ],
+    if (inLibrary && acc.signedIn)
+      HMenuItem.sub(Ic.more_horiz, 'Ещё', [
+        HMenuItem('hide', t.hiddenFromFriends ? Ic.visibility : Ic.visibility_off_outlined,
+            t.hiddenFromFriends ? 'Показать друзьям' : 'Скрыть от друзей'),
+        if (acc.isAdmin) HMenuItem('fix', Ic.public, 'Применить правки для всех'),
+      ]),
+    if (canRemoveFromPlaylist || (inLibrary && !inFavorites)) const HMenuItem.divider(),
     if (canRemoveFromPlaylist)
       inFavorites
           ? item('unlist', Ic.heart_broken_outlined, 'Убрать из любимых')
           : item('unlist', Ic.playlist_remove, 'Убрать из плейлиста'),
-    if (inLibrary && !inFavorites) item('delete', Ic.delete_outline, 'Удалить из медиатеки'),
+    if (inLibrary && !inFavorites) item('delete', Ic.delete_outline, 'Удалить из медиатеки', danger: true),
   ];
+}
+
+/// Меню трека: на телефоне — шторка снизу с обложкой, на компьютере — у [at]
+/// (координаты оверлея) или у виджета [anchor].
+Future<void> openTrackMenu(BuildContext context, Track track,
+    {Offset? at,
+    BuildContext? anchor,
+    VoidCallback? onRemoveFromPlaylist,
+    bool compact = false,
+    bool inFavorites = false}) async {
+  final items = trackMenuItems(context, track,
+      canRemoveFromPlaylist: onRemoveFromPlaylist != null,
+      compact: compact,
+      inFavorites: inFavorites);
+  final String? action;
+  if (!HutredTheme.desktop) {
+    action = await showHSheet<String>(context,
+        header: HSheetHeader(
+            art: Artwork(track: track, radius: 6), title: track.title, subtitle: track.artist),
+        items: items);
+  } else if (at != null) {
+    action = await showHMenu<String>(context, at: at, items: items);
+  } else {
+    action = await showHMenuFor<String>(anchor ?? context, items: items);
+  }
+  if (action != null && context.mounted) {
+    await runTrackAction(context, track, action, onRemoveFromPlaylist: onRemoveFromPlaylist);
+  }
 }
 
 /// Выполняет выбранный пункт меню трека.
@@ -454,36 +480,6 @@ Future<void> runTrackAction(BuildContext context, Track track, String action,
       AppActions.toast(context, 'Скачиваю «${t.title}»');
     case 'undownload':
       await context.read<OfflineService>().remove(t);
-    case 'more':
-      final acc = context.read<AccountService>();
-      final picked = await showDialog<String>(
-        context: context,
-        builder: (d) => SimpleDialog(
-          title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          children: [
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(d, 'hide'),
-              child: Row(children: [
-                Icon(t.hiddenFromFriends ? Ic.visibility : Ic.visibility_off_outlined, size: 18),
-                const SizedBox(width: 12),
-                Text(t.hiddenFromFriends ? 'Показать друзьям' : 'Скрыть от друзей'),
-              ]),
-            ),
-            if (acc.isAdmin)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(d, 'fix'),
-                child: Row(children: [
-                  Icon(Ic.public, size: 18),
-                  const SizedBox(width: 12),
-                  const Text('Применить правки для всех'),
-                ]),
-              ),
-          ],
-        ),
-      );
-      if (picked != null && context.mounted) {
-        await runTrackAction(context, t, picked, onRemoveFromPlaylist: onRemoveFromPlaylist);
-      }
     case 'hide':
       store.updateTrack(t.copyWith(hiddenFromFriends: !t.hiddenFromFriends));
       AppActions.toast(context,
@@ -532,19 +528,14 @@ Future<void> runTrackAction(BuildContext context, Track track, String action,
 /// Меню трека в точке клика (правая кнопка мыши или долгое нажатие).
 Future<void> showTrackMenuAt(BuildContext context, Track track, Offset globalPosition,
     {VoidCallback? onRemoveFromPlaylist, bool compact = false, bool inFavorites = false}) async {
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  final overlay =
+      Navigator.of(context, rootNavigator: true).overlay!.context.findRenderObject() as RenderBox;
   final local = overlay.globalToLocal(globalPosition);
-  final action = await showSmoothMenu<String>(
-    context,
-    at: local,
-    items: trackMenuItems(context, track,
-        canRemoveFromPlaylist: onRemoveFromPlaylist != null,
-        compact: compact,
-        inFavorites: inFavorites),
-  );
-  if (action != null && context.mounted) {
-    await runTrackAction(context, track, action, onRemoveFromPlaylist: onRemoveFromPlaylist);
-  }
+  await openTrackMenu(context, track,
+      at: local,
+      onRemoveFromPlaylist: onRemoveFromPlaylist,
+      compact: compact,
+      inFavorites: inFavorites);
 }
 
 /// Правый клик (и долгое нажатие на телефоне) по любому месту строки
@@ -608,20 +599,16 @@ class TrackMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: 'Действия',
-      icon: Icon(Ic.more_vert),
-      // Короткое мягкое появление вместо андроидного «раскрытия» по высоте.
-      popUpAnimationStyle: const AnimationStyle(
-          duration: Duration(milliseconds: 150),
-          reverseDuration: Duration(milliseconds: 90),
-          curve: Curves.easeOutCubic),
-      onSelected: (v) =>
-          runTrackAction(context, track, v, onRemoveFromPlaylist: onRemoveFromPlaylist),
-      itemBuilder: (_) => trackMenuItems(context, track,
-          canRemoveFromPlaylist: onRemoveFromPlaylist != null,
-          compact: compact,
-          inFavorites: inFavorites),
+    return Builder(
+      builder: (btn) => IconButton(
+        tooltip: 'Действия',
+        icon: Icon(Ic.more_vert),
+        onPressed: () => openTrackMenu(btn, track,
+            anchor: btn,
+            onRemoveFromPlaylist: onRemoveFromPlaylist,
+            compact: compact,
+            inFavorites: inFavorites),
+      ),
     );
   }
 }

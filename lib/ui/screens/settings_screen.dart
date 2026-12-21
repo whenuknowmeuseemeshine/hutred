@@ -40,6 +40,7 @@ import '../../services/player_service.dart';
 import '../widgets/artwork.dart';
 import '../widgets/settings_kit.dart';
 import '../../services/xray_vpn.dart';
+import '../widgets/h_controls.dart';
 
 part 'settings_pages.dart';
 
@@ -233,7 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Подкрашивать плеер под трек'),
             subtitle: const Text(
                 'Выключи, чтобы плеер всегда был в акцентном цвете'),
@@ -268,7 +269,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const ArtistPickerScreen(standalone: true))),
           ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Добавленные треки сразу в любимые'),
             subtitle: const Text(
                 'Как в Spotify: всё, что добавляешь, попадает в любимые и скачивается '
@@ -277,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (v) => s.autoFavorite = v,
           ),
           const _Section('Воспроизведение'),
-          SwitchListTile(
+          HSwitchTile(
             secondary: Icon(Ic.swap_horiz_rounded),
             title: const Text('Плавный переход между треками'),
             subtitle: Text(s.crossfade
@@ -318,7 +319,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const EqualizerScreen())),
           ),
-          SwitchListTile(
+          HSwitchTile(
             secondary: Icon(Ic.volume_down_rounded),
             title: const Text('Плавная пауза'),
             subtitle: const Text('При паузе звук за полсекунды затихает, при продолжении — нарастает'),
@@ -336,19 +337,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _Section('Тексты песен'),
           const _LyricsOrder(),
           if (Platform.isAndroid || Platform.isIOS)
-            SwitchListTile(
+            HSwitchTile(
               title: const Text('Строка текста на обложке'),
               subtitle: const Text('В плеере поверх обложки — текущая строка песни'),
               value: s.lyricsOnCover,
               onChanged: (v) => s.lyricsOnCover = v,
             ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Субтитры YouTube'),
             subtitle: const Text('Текст по таймеру из клипа, если он там залит'),
             value: s.youtubeLyrics,
             onChanged: (v) => s.youtubeLyrics = v,
           ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Genius'),
             subtitle: const Text('Полный текст с genius.com, без таймингов'),
             value: s.geniusLyrics,
@@ -367,14 +368,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const _Section('Обложки'),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Искать обложки автоматически'),
             subtitle: const Text(
                 'Когда трек начинает играть: Genius → Spotify → iTunes'),
             value: s.geniusCovers,
             onChanged: (v) => s.geniusCovers = v,
           ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Сверять новые треки со Spotify'),
             subtitle: Text(s.hasSpotifyKeys
                 ? 'Автоматически подставлять название, исполнителя и обложку из Spotify'
@@ -382,7 +383,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: s.spotifyCheck,
             onChanged: s.hasSpotifyKeys ? (v) => s.spotifyCheck = v : null,
           ),
-          SwitchListTile(
+          HSwitchTile(
             title: const Text('Заменять превью YouTube'),
             subtitle: const Text('Квадратная обложка альбома вместо кадра из клипа'),
             value: s.replaceYoutubeCovers,
@@ -409,7 +410,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ...[
             const _Section('Discord'),
-            SwitchListTile(
+            HSwitchTile(
               secondary: Icon(Ic.headset_mic_outlined),
               title: const Text('Показывать трек в Discord'),
               subtitle: Text(s.discordAppId.isEmpty
@@ -430,19 +431,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
               ),
             if (s.discordPresence) ...[
-              SwitchListTile(
+              HSwitchTile(
                 title: const Text('Время трека'),
                 subtitle: const Text('Полоска «сколько осталось» в статусе'),
                 value: s.discordTime,
                 onChanged: (v) => s.discordTime = v,
               ),
-              SwitchListTile(
+              HSwitchTile(
                 title: const Text('Кнопка «Слушать трек»'),
                 subtitle: const Text('Друг откроет этот трек на YouTube, Spotify или Deezer'),
                 value: s.discordButton,
                 onChanged: (v) => s.discordButton = v,
               ),
-              SwitchListTile(
+              HSwitchTile(
                 title: const Text('Скрывать на паузе'),
                 subtitle: const Text('Иначе в статусе будет «На паузе»'),
                 value: s.discordHideOnPause,
@@ -1027,7 +1028,7 @@ class _AudioPrefs extends StatelessWidget {
           StyleChip(label: l, selected: s.cacheLimitMb == v, onTap: () => s.cacheLimitMb = v),
       ]),
       if (Platform.isAndroid || Platform.isIOS)
-        SwitchListTile(
+        HSwitchTile(
           title: const Text('Качать только по Wi-Fi'),
           subtitle: Text(off.waitingForWifi
               ? 'Сейчас мобильный интернет — загрузки ждут Wi-Fi'
@@ -1337,7 +1338,7 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
-        child: Text(text.toUpperCase(),
+        child: Text(HutredStyle.of(context).sharp ? text.toUpperCase() : text,
             style: HutredStyle.of(context)
                 .caption(color: Theme.of(context).colorScheme.primary)),
       );
@@ -2041,7 +2042,7 @@ class _AdminTiles extends StatelessWidget {
 
     return Column(
       children: [
-        SwitchListTile(
+        HSwitchTile(
           secondary: Icon(Ic.auto_awesome),
           title: const Text('ИИ-подгонка текста для всех'),
           subtitle: const Text('Если выключено, кнопку ИИ видишь только ты'),
@@ -2201,7 +2202,7 @@ class _UpdatesTilesState extends State<_UpdatesTiles> {
     return Column(
       children: [
         if (Platform.isWindows)
-          SwitchListTile(
+          HSwitchTile(
             secondary: Icon(Ic.autorenew),
             title: const Text('Обновляться автоматически'),
             subtitle: const Text(
@@ -2210,7 +2211,7 @@ class _UpdatesTilesState extends State<_UpdatesTiles> {
             onChanged: (v) => s.autoUpdate = v,
           ),
         if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
-          SwitchListTile(
+          HSwitchTile(
             secondary: Icon(Ic.close_fullscreen),
             title: const Text('Крестик сворачивает в трей'),
             subtitle: const Text(
@@ -2219,7 +2220,7 @@ class _UpdatesTilesState extends State<_UpdatesTiles> {
             onChanged: (v) => s.closeToTray = v,
           ),
         if (WindowsAutostart.supported)
-          SwitchListTile(
+          HSwitchTile(
             secondary: Icon(Ic.power_settings_new),
             title: const Text('Запускать вместе с Windows'),
             value: _autostart ?? false,
@@ -2747,7 +2748,6 @@ class _VpnTileState extends State<_VpnTile> {
               decoration: InputDecoration(
                 hintText: 'Вставь ключ сюда: https://… (подписка) или vless://…',
                 isDense: true,
-                border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
                   tooltip: 'Вставить из буфера',
                   icon: Icon(Ic.content_paste_rounded),
@@ -2816,6 +2816,16 @@ class _VpnTileState extends State<_VpnTile> {
             const SizedBox(height: 2),
             Text(line, style: TextStyle(fontSize: 13, color: color)),
           ]);
+          final toggle = SkToggle(value: s.vpnOn, onChanged: _busy ? null : _toggle);
+          final buttons = [
+              if (XrayVpn.journal.isNotEmpty) SkButton('Журнал', onTap: _showJournal),
+              if (!showField)
+                SkButton('Другой ключ',
+                    onTap: _busy ? null : () => setState(() => _editing = true)),
+              if (!showField && XrayVpn.isSubscription(s.vpnLink))
+                SkButton(_busy ? 'Обновляю…' : 'Обновить подписку',
+                    onTap: _busy ? null : () => _applyKey(s.vpnLink)),
+          ];
           final actions = Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -2836,9 +2846,16 @@ class _VpnTileState extends State<_VpnTile> {
             children: [
               LayoutBuilder(builder: (context, box) {
                 if (box.maxWidth < 700) {
+                  // На телефоне переключатель — справа от заголовка, как у остальных строк.
                   return SkGap(gap: 12, children: [
-                    Row(children: [icon, const SizedBox(width: 14), Expanded(child: title)]),
-                    actions,
+                    Row(children: [
+                      icon,
+                      const SizedBox(width: 14),
+                      Expanded(child: title),
+                      const SizedBox(width: 12),
+                      toggle,
+                    ]),
+                    if (buttons.isNotEmpty) Wrap(spacing: 8, runSpacing: 8, children: buttons),
                   ]);
                 }
                 return Row(children: [

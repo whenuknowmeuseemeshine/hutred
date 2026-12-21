@@ -29,8 +29,8 @@ const _pageSubtitles = {
 };
 
 Color _hashColor(String s) {
-  final h = s.hashCode;
-  return HSLColor.fromAHSL(1, (h % 360).toDouble(), 0.22, 0.30).toColor();
+  // Без цветных «андроидных» кружков: все аватары-буквы серые.
+  return const Color(0xFF2E2E2E);
 }
 
 String _fmtBytes(int b) => b >= 1024 * 1024 * 1024
@@ -286,7 +286,7 @@ class _PhoneRotationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
-    return SwitchListTile(
+    return HSwitchTile(
       title: const Text('Разрешить поворот'),
       subtitle: const Text('Поворачивать интерфейс вместе с телефоном'),
       value: settings.allowPhoneRotation,
@@ -1437,10 +1437,9 @@ class _NetPage extends StatelessWidget {
 
     final noVpn = SkCard(
       child: SkGap(gap: 12, children: [
-        const SkCap('Сервер Hutred'),
         SkRow(
           title: 'Сервер Hutred',
-          sub: 'Когда трек не открывается',
+          sub: 'Через сервер, когда трек не открывается напрямую',
           trailing: Text(relayStatus,
               style: TextStyle(
                   fontSize: 12,
@@ -1589,8 +1588,7 @@ class _HostCheckCardState extends State<_HostCheckCard> {
   Widget build(BuildContext context) {
     final s = context.watch<SettingsStore>();
     final k = Sk.of(context);
-    final mono = k.st.caption(color: k.text, size: 13).copyWith(
-        fontFamily: 'JetBrains Mono', fontFamilyFallback: const ['Consolas', 'monospace']);
+    final mono = TextStyle(fontSize: 14, color: k.text, fontFeatures: const [FontFeature.tabularFigures()]);
     final browser = _browsers.containsKey(s.youtubeCookiesBrowser) ? s.youtubeCookiesBrowser : '';
     return SkCard(
       child: SkGap(gap: 12, children: [
@@ -1926,9 +1924,10 @@ class _DownloadsPageState extends State<_DownloadsPage> {
       child: SkGap(gap: 10, children: [
         Text('Загрузки', style: k.h),
         Text(
-          '${tracksWord(off.count)} играют без интернета'
-          '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}. '
-          'Скачать — в меню трека или кнопкой «Скачать» у плейлиста',
+          off.count == 0 && off.pending == 0
+              ? 'Пока ничего не скачано. Скачать можно из меню трека или кнопкой «Скачать» на странице плейлиста'
+              : '${tracksWord(off.count)} играют без интернета'
+                  '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}',
           style: k.sub,
         ),
         SkRow(
@@ -2010,50 +2009,16 @@ class _DownloadsPageState extends State<_DownloadsPage> {
       ]),
     );
 
-    Widget q(String v, String name, String size) {
-      final on = s.audioQuality == v;
-      return Material(
-        color: on ? k.chip : Colors.transparent,
-        borderRadius: BorderRadius.circular(k.ri),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(k.ri),
-          onTap: () => s.audioQuality = v,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(children: [
-              Container(
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: k.sharp ? BoxShape.rectangle : BoxShape.circle,
-                  border: Border.all(color: on ? k.btn : k.ghost, width: 2),
-                ),
-                child: on
-                    ? Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                            color: k.btn, shape: k.sharp ? BoxShape.rectangle : BoxShape.circle),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text(name, style: const TextStyle(fontSize: 14))),
-              Text(size, style: k.small),
-            ]),
-          ),
-        ),
-      );
-    }
-
+    const sizes = {'best': '~6 МБ', 'normal': '~3 МБ', 'saver': '~1,5 МБ'};
     final quality = SkCard(
       child: SkGap(gap: 10, children: [
         Text('Качество', style: k.h),
-        q('best', 'Лучшее', '~6 МБ/трек'),
-        q('normal', 'Обычное', '~3 МБ/трек'),
-        q('saver', 'Экономия', '~1,5 МБ/трек'),
-        Text('Для треков с YouTube', style: k.small),
+        SkSeg<String>(
+          options: const [('best', 'Лучшее'), ('normal', 'Обычное'), ('saver', 'Экономия')],
+          value: sizes.containsKey(s.audioQuality) ? s.audioQuality : 'best',
+          onChanged: (v) => s.audioQuality = v,
+        ),
+        Text('${sizes[s.audioQuality] ?? sizes['best']} на трек · для треков с YouTube', style: k.small),
       ]),
     );
 
@@ -2274,12 +2239,16 @@ class _AdminPageState extends State<_AdminPage> {
       if (context.mounted) AppActions.toast(context, err ?? done);
     }
 
-    Widget stat(String v, String label) => SkCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(v, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(label, style: k.sub),
-          ]),
+    // Три цифры всегда в одну строку — и на телефоне тоже.
+    Widget stat(String v, String label) => Expanded(
+          child: SkCard(
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(v, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: k.small),
+            ]),
+          ),
         );
 
     Widget keyRow({
@@ -2301,10 +2270,7 @@ class _AdminPageState extends State<_AdminPage> {
           final val = Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: k.st.caption(color: const Color(0xFF9A9A9A), size: 13).copyWith(
-                  fontFamily: 'JetBrains Mono',
-                  fontFamilyFallback: const ['Consolas', 'monospace'],
-                  letterSpacing: 0));
+              style: const TextStyle(fontSize: 13, color: Color(0xFF9A9A9A)));
           final st = Text(isShared ? 'У всех' : 'Нет',
               style: TextStyle(
                   fontSize: 12, fontWeight: FontWeight.w600, color: isShared ? k.ok : k.muted));
@@ -2366,10 +2332,12 @@ class _AdminPageState extends State<_AdminPage> {
     }
 
     return SkGap(gap: 20, children: [
-      SkCols(minWidth: 640, children: [
+      Row(children: [
         stat(_users == null ? '…' : '$_users', 'пользователей'),
-        stat('${jam.onlineCount}', 'в сети сейчас'),
-        stat('${jam.onLatest(latest)}', 'в сети на сборке $latest'),
+        const SizedBox(width: 8),
+        stat('${jam.onlineCount}', 'в сети'),
+        const SizedBox(width: 8),
+        stat('${jam.onLatest(latest)}', 'на сборке $latest'),
       ]),
       // Сеть и YouTube — теперь здесь: обычные пользователи их не видят.
       const _NetPage(),
