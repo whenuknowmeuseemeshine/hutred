@@ -308,7 +308,7 @@ class PlayerBar extends StatelessWidget {
                   const volumeWidth = 150.0;
                   const volumeGap = 4.0;
                   var panelsWidth = 3 * kMinInteractiveDimension;
-                  if (style.glass) {
+                  if (style.glass || style.mono) {
                     final labelStyle = Theme.of(context).textTheme.bodyMedium!
                         .merge(_PanelToggle.labelStyle);
                     panelsWidth = 0;
@@ -423,6 +423,26 @@ class _PanelToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = HutredStyle.of(context);
     final accent = Theme.of(context).colorScheme.primary;
+    // «Моно», как в макете: просто слова, включённое — белое.
+    if (style.mono && !compact) {
+      return Tooltip(
+        message: on ? 'Скрыть: ${label.toLowerCase()}' : label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              child: Text(label,
+                  style: labelStyle.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: on ? Colors.white : const Color(0xFFA3A3A3))),
+            ),
+          ),
+        ),
+      );
+    }
     if (style.glass && !compact) {
       return Padding(
         padding: const EdgeInsets.only(right: 6),

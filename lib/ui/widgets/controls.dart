@@ -257,24 +257,56 @@ class ShuffleIcon extends StatelessWidget {
     final c = color ?? (on ? accent : Colors.white70);
     return SizedBox(
       width: size,
-      height: size + 7,
+      height: size + 9,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, smart)),
-          const SizedBox(height: 3),
-          Container(
-            width: 4,
-            height: 4,
-            decoration: BoxDecoration(
-              color: on ? c : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
+          CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, false)),
+          const SizedBox(height: 2),
+          // Под значком: точка — обычное перемешивание, звёздочка — умное.
+          SizedBox(
+            width: 7,
+            height: 7,
+            child: !on
+                ? null
+                : smart
+                    ? CustomPaint(painter: _SparklePainter(c))
+                    : Center(
+                        child: Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                        ),
+                      ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Четырёхлучевая звёздочка под значком умного перемешивания.
+class _SparklePainter extends CustomPainter {
+  _SparklePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final cx = s.width / 2, cy = s.height / 2, r = s.width / 2, k = r * 0.18;
+    canvas.drawPath(
+      Path()
+        ..moveTo(cx, cy - r)
+        ..quadraticBezierTo(cx + k, cy - k, cx + r, cy)
+        ..quadraticBezierTo(cx + k, cy + k, cx, cy + r)
+        ..quadraticBezierTo(cx - k, cy + k, cx - r, cy)
+        ..quadraticBezierTo(cx - k, cy - k, cx, cy - r)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.color != color;
 }
 
 class _ShufflePainter extends CustomPainter {

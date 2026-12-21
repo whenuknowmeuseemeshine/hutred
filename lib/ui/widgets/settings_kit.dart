@@ -276,13 +276,14 @@ class SkButton extends StatelessWidget {
     final fg = primary ? k.btnFg : k.text;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(k.sharp ? 0 : height / 2),
-      side: primary ? BorderSide.none : BorderSide(color: k.ghost),
+      // Второстепенные — серая «таблетка» без обводки (у «Резкого» — рамка).
+      side: primary || !k.sharp ? BorderSide.none : BorderSide(color: k.ghost),
     );
     final label0 = k.sharp ? label.toUpperCase() : label;
     return Opacity(
       opacity: onTap == null ? 0.45 : 1,
       child: Material(
-        color: primary ? k.btn : Colors.transparent,
+        color: primary ? k.btn : (k.sharp ? Colors.transparent : (k.glass ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF2A2A2A))),
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -323,7 +324,7 @@ class SkChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Sk.of(context);
     return Material(
-      color: selected ? k.btn : k.chip,
+      color: selected ? k.btn : (k.sharp ? k.chip : (k.glass ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF2A2A2A))),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(k.sharp ? 0 : height / 2),
         side: k.sharp && !selected ? BorderSide(color: k.ghost) : BorderSide.none,

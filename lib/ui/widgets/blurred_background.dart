@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:ui' as ui;
+import 'dart:ui' as ui; // ignore: unused_import
 
 import 'package:flutter/material.dart';
 
@@ -19,10 +19,13 @@ class BlurredBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-          child: Image.file(File(path), fit: BoxFit.cover, gaplessPlayback: true),
-        ),
+        // Маленькая копия картинки, растянутая с плавной интерполяцией, —
+        // мягкое пятно света без фильтра размытия (он давал квадраты).
+        Image.file(File(path),
+            cacheWidth: 32,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            gaplessPlayback: true),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

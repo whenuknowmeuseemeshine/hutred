@@ -375,9 +375,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           BoxShadow(
             color: style.glass
                 ? scheme.primary.withValues(alpha: 0.45)
-                : Colors.black.withValues(alpha: 0.5),
-            blurRadius: style.glass ? 60 : 48,
-            offset: const Offset(0, 16),
+                : Colors.black.withValues(alpha: 0.35),
+            blurRadius: style.glass ? 24 : 18,
+            offset: const Offset(0, 8),
           ),
         ],
       ),

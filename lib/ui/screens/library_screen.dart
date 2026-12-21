@@ -837,7 +837,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       // заливаем цветом страницы (иначе сквозь неё видно треки), а
       // размываем, как в стеклянном стиле.
       final pageBg = Theme.of(context).scaffoldBackgroundColor;
-      final blurred = k.glass || pageBg.a < 0.9;
+      // Размытие под шапкой — только у «Стекла»: в «Моно» оно размывало
+      // живой фон и на части устройств рисовалось летающими квадратами.
+      final blurred = k.glass;
+      final solid = pageBg.a < 0.9 ? const Color(0xF2000000) : pageBg;
       return [
         PinnedHeaderSliver(
           child: blurred
@@ -849,7 +852,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         child: bar),
                   ),
                 )
-              : ColoredBox(color: pageBg, child: bar),
+              : ColoredBox(color: solid, child: bar),
         ),
       ];
     }

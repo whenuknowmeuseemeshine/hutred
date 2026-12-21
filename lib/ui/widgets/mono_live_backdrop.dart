@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -111,7 +112,8 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
         Positioned.fill(
           child: RepaintBoundary(
             child: CustomPaint(
-                painter: _LivePainter(_clock, () => _energy, () => (_level, _kick), _bars)),
+                painter: _LivePainter(_clock, () => _energy, () => (_level, _kick), _bars,
+                    MediaQuery.paddingOf(context).bottom)),
           ),
         ),
         Positioned.fill(child: widget.child),
@@ -121,7 +123,11 @@ class _MonoLiveBackdropState extends State<MonoLiveBackdrop> with SingleTickerPr
 }
 
 class _LivePainter extends CustomPainter {
-  _LivePainter(this.clock, this.energy, this.music, this.bars) : super(repaint: clock);
+  _LivePainter(this.clock, this.energy, this.music, this.bars, this.safeBottom)
+      : super(repaint: clock);
+
+  /// Системный отступ снизу (полоска жестов на телефоне).
+  final double safeBottom;
   final _Bars bars;
   final ValueNotifier<double> clock;
   final double Function() energy;
@@ -146,19 +152,16 @@ class _LivePainter extends CustomPainter {
       final c = Offset.lerp(from, to, k)!;
       final center = Offset(c.dx * size.width, c.dy * size.height);
       final radius = big * r * (0.95 + 0.1 * k);
-      final paint = Paint()
-        // Плавный спад почти по Гауссу: с тремя точками на тёмном фоне
-        // проступали «ступеньки» и край пятна казался рваным.
-        ..shader = RadialGradient(colors: [
-          color.withValues(alpha: 0.26),
-          color.withValues(alpha: 0.21),
-          color.withValues(alpha: 0.14),
-          color.withValues(alpha: 0.07),
-          color.withValues(alpha: 0.025),
-          color.withValues(alpha: 0),
-        ], stops: const [0, 0.2, 0.4, 0.6, 0.8, 1])
-            .createShader(Rect.fromCircle(center: center, radius: radius));
-      canvas.drawCircle(center, radius, paint);
+      // Пятно — маленькая готовая картинка, растянутая с плавной интерполяцией.
+      // Огромный радиальный градиент на части телефонов (и в эмуляторе)
+      // рисовался с «зубцами» по краю.
+      final img = _blob(color);
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromCircle(center: center, radius: radius),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
     }
 
     // Эквалайзер внизу: реже и тише, чем раньше, и гаснет кверху —
@@ -166,28 +169,32 @@ class _LivePainter extends CustomPainter {
     final e = energy();
     final (lvl, kick) = music();
     final phone = size.width < 700;
-    final zone = size.height * (phone ? 0.5 : 0.4);
+    // На телефоне столбики выше и заметнее — их видно за списком, как в макете.
+    final zone = size.height * (phone ? 0.62 : 0.4);
     final count = (size.width / 24).clamp(12, 90).round();
     final gap = phone ? 9.0 : 12.0;
     final w = (size.width - gap * (count + 1)) / count;
     if (w <= 0) return;
     final heights = bars.step(t, count, e, lvl, kick);
+    // Столбики стоят на верхнем крае нижней панели (на телефоне — над
+    // мини-плеером и меню), а не уходят под неё: так их видно, как в макете.
+    final base = size.height - (phone ? 138 + safeBottom : 84);
     final paint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
         colors: [
-          Colors.white.withValues(alpha: phone ? 0.085 : 0.11),
-          Colors.white.withValues(alpha: phone ? 0.03 : 0.04),
+          Colors.white.withValues(alpha: phone ? 0.16 : 0.11),
+          Colors.white.withValues(alpha: phone ? 0.06 : 0.04),
           Colors.white.withValues(alpha: 0),
         ],
         stops: const [0, 0.55, 1],
-      ).createShader(Rect.fromLTWH(0, size.height - zone, size.width, zone));
+      ).createShader(Rect.fromLTWH(0, base - zone, size.width, zone));
     for (var i = 0; i < count; i++) {
       final h = zone * heights[i];
       final x = gap + i * (w + gap);
       canvas.drawRRect(
-        RRect.fromRectAndCorners(Rect.fromLTWH(x, size.height - h, w, h),
+        RRect.fromRectAndCorners(Rect.fromLTWH(x, base - h, w, h + (size.height - base)),
             topLeft: const Radius.circular(4), topRight: const Radius.circular(4)),
         paint,
       );
@@ -196,6 +203,30 @@ class _LivePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LivePainter old) => false;
+
+  static final _blobCache = <int, ui.Image>{};
+
+  /// Мягкое пятно 96×96: плавный спад почти по Гауссу.
+  static ui.Image _blob(Color color) => _blobCache.putIfAbsent(color.toARGB32(), () {
+        const n = 96.0;
+        final rec = ui.PictureRecorder();
+        final cv = Canvas(rec);
+        cv.drawCircle(
+          const Offset(n / 2, n / 2),
+          n / 2,
+          Paint()
+            ..shader = RadialGradient(colors: [
+              color.withValues(alpha: 0.26),
+              color.withValues(alpha: 0.21),
+              color.withValues(alpha: 0.14),
+              color.withValues(alpha: 0.07),
+              color.withValues(alpha: 0.025),
+              color.withValues(alpha: 0),
+            ], stops: const [0, 0.2, 0.4, 0.6, 0.8, 1])
+                .createShader(const Rect.fromLTWH(0, 0, n, n)),
+        );
+        return rec.endRecording().toImageSync(n.toInt(), n.toInt());
+      });
 }
 
 

@@ -390,23 +390,24 @@ class _HomeShellState extends State<HomeShell> {
           ),
         );
       }
+      // Как в макете: нижний бар на всю ширину окна, боковая панель над ним.
       return Scaffold(
-        body: Row(
+        body: Column(
           children: [
-            MonoSidebar(
-              items: items,
-              selected: _openPl ?? _current,
-              onSelect: onSelect,
-              compact: !extended,
-            ),
             Expanded(
-              child: Column(
+              child: Row(
                 children: [
+                  MonoSidebar(
+                    items: items,
+                    selected: _openPl ?? _current,
+                    onSelect: onSelect,
+                    compact: !extended,
+                  ),
                   Expanded(child: body),
-                  const MiniPlayer(),
                 ],
               ),
             ),
+            const MiniPlayer(),
           ],
         ),
       );

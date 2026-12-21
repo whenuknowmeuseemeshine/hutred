@@ -97,7 +97,8 @@ class NowPlayingScreen extends StatelessWidget {
     // Фон — из цвета обложки, как в больших стриминговых плеерах; всегда тёмный.
     // Без подкраски под обложку — нейтральный тёмно-серый, а не цвет акцента
     // (у «Моно» он белый, и плеер становился светло-серым).
-    if (!settings.tintFromCover) return page(const Color(0xFF262626));
+    // Плеер всегда подкрашен под обложку, как в Spotify, — независимо от
+    // настройки «Подкрашивать под обложку» (она про акцент всего приложения).
     return CoverColorBuilder(track: track, builder: (context, c) => page(darkTint(c)));
   }
 }
@@ -303,12 +304,8 @@ class _Cover extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 40,
-                      offset: Offset(0, 16)),
-                ],
+                // Без большой тени: на части устройств размытие рисовалось
+                // «ступеньками» вокруг обложки.
               ),
               child: Stack(children: [
                 Hero(
@@ -611,7 +608,7 @@ class _BigCover extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: const [
-                    BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 16)),
+                    BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 8)),
                   ],
                 ),
                 child: TrackContextMenu(

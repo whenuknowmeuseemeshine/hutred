@@ -268,10 +268,12 @@ class WaveScreen extends StatelessWidget {
               children: [
                 // GIF анимируется сам; размываем и затемняем, как на других
                 // вкладках, — текст читается, а от картинки остаётся свет.
-                ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: Image.file(
+                // Маленькая копия, растянутая плавно, — вместо фильтра размытия.
+                Builder(
+                  builder: (_) => Image.file(
                     File(bg),
+                    cacheWidth: 40,
+                    filterQuality: FilterQuality.medium,
                     fit: BoxFit.cover,
                     alignment: phoneLayout ? Alignment.topCenter : Alignment.center,
                     gaplessPlayback: true,

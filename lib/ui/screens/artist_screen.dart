@@ -198,10 +198,13 @@ class _ArtistScreenState extends State<ArtistScreen> {
           if (photo != null)
             Opacity(
               opacity: 0.55,
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-                child: Image(image: artworkProvider(photo), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-              ),
+              // «Размытие» — маленькая копия фото, растянутая с плавной
+              // интерполяцией: мягко, дёшево и без квадратов на слабых GPU.
+              child: Image(
+                  image: ResizeImage(artworkProvider(photo), width: 24),
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) => const SizedBox()),
             ),
           DecoratedBox(
             decoration: BoxDecoration(

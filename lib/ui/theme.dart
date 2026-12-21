@@ -291,11 +291,15 @@ class HutredTheme {
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
       ),
+      // Второстепенная кнопка — серая «таблетка» без обводки, как в Spotify.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: style.buttonShape,
           foregroundColor: text,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+          backgroundColor: style.sharp ? null : const Color(0xFF2A2A2A),
+          side: style.sharp ? BorderSide(color: Colors.white.withValues(alpha: 0.3)) : BorderSide.none,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         ),
       ),
       textButtonTheme: TextButtonThemeData(

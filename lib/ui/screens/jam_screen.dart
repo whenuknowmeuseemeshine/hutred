@@ -96,8 +96,8 @@ class JamScreen extends StatelessWidget {
                             color: style.glass
                                 ? accent.withValues(alpha: 0.45)
                                 : Colors.black.withValues(alpha: 0.5),
-                            blurRadius: 50,
-                            offset: const Offset(0, 18)),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8)),
                       ],
               ),
               child: Artwork(track: now, size: wide ? 150 : 96, radius: 10),
