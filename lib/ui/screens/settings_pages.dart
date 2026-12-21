@@ -253,7 +253,7 @@ class _LookSections extends StatelessWidget {
         labeled('Вкладки', const _TabsGrid(columns: 2), top: true)
       else ...[
         Text(HutredTheme.desktop ? 'Вкладки' : 'Нижнее меню', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-        Text('Тяни за значок слева, чтобы поменять порядок. Выключенные — в «Настройках»', style: k.small),
+        Text('Подержи строку и перетащи, чтобы поменять порядок. Выключенные — в «Настройках»', style: k.small),
         const _TabsGrid(columns: 1),
       ],
     ]);
@@ -286,11 +286,15 @@ class _PhoneRotationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
-    return HSwitchTile(
-      title: const Text('Разрешить поворот'),
-      subtitle: const Text('Поворачивать интерфейс вместе с телефоном'),
-      value: settings.allowPhoneRotation,
-      onChanged: (value) => settings.allowPhoneRotation = value,
+    // Как остальные строки настроек: без лишнего отступа слева.
+    return SkRow(
+      filled: false,
+      title: 'Разрешить поворот',
+      sub: 'Поворачивать интерфейс вместе с телефоном',
+      trailing: SkToggle(
+        value: settings.allowPhoneRotation,
+        onChanged: (value) => settings.allowPhoneRotation = value,
+      ),
     );
   }
 }
@@ -411,14 +415,17 @@ class _TabsGrid extends StatelessWidget {
         height: double.infinity,
         child: Icon(Icons.drag_indicator_rounded, size: 18, color: k.muted),
       );
-      return Opacity(
+      final rowBox = Opacity(
         opacity: hidden && !dragging ? 0.55 : 1,
         child: Container(
           height: columns == 1 ? 46 : 40,
           padding: const EdgeInsets.only(left: 5, right: 10),
           decoration: BoxDecoration(color: k.inner, borderRadius: BorderRadius.circular(k.sharp ? 0 : 10)),
           child: Row(children: [
-            if (dragging)
+            // На телефоне ручки нет: строку переставляют долгим нажатием.
+            if (columns == 1)
+              const SizedBox(width: 7)
+            else if (dragging)
               handle
             else
               Tooltip(
@@ -446,6 +453,9 @@ class _TabsGrid extends StatelessWidget {
           ]),
         ),
       );
+      return columns == 1 && !dragging
+          ? ReorderableDelayedDragStartListener(index: i, child: rowBox)
+          : rowBox;
     }
 
     if (columns == 1) {
@@ -1182,14 +1192,29 @@ class _LibraryPageState extends State<_LibraryPage> {
               SkRow(
                 filled: false,
                 divider: true,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _hashColor('${t.artist}${t.title}'),
-                    borderRadius: BorderRadius.circular(k.sharp ? 0 : 6),
-                  ),
-                ),
+                // Обложка — если трек есть в медиатеке, иначе серый квадрат с нотой.
+                leading: Builder(builder: (context) {
+                  final lt = t.title.toLowerCase(), la = t.artist.toLowerCase();
+                  Track? found;
+                  for (final x in context.read<LibraryStore>().tracks) {
+                    if (x.title.toLowerCase() == lt && x.artist.toLowerCase() == la) {
+                      found = x;
+                      break;
+                    }
+                  }
+                  if (found != null && found.artworkUrl != null) {
+                    return Artwork(track: found, size: 36, radius: 6);
+                  }
+                  return Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF262626),
+                      borderRadius: BorderRadius.circular(k.sharp ? 0 : 6),
+                    ),
+                    child: Icon(Ic.library_music_outlined, size: 18, color: const Color(0xFF8A8A8A)),
+                  );
+                }),
                 title: t.title,
                 sub: t.artist,
                 trailing: SkChip('Вернуть', height: 30, onTap: () => wave.undislikeKey(t.key)),

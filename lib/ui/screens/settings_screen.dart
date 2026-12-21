@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide Provider;
 
 import '../../services/account_service.dart';
 import '../../services/jam_service.dart';
+import '../../models/track.dart';
 import '../../services/library_store.dart';
 import 'playlists_screen.dart' show PlaylistCollage;
 import '../../services/offline_service.dart';
@@ -648,7 +649,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         leading: Icon(group.$2, size: 20, color: style.sharp ? colors.primary : null),
         title: Text(group.$1),
         subtitle: Text(group.$3, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Icon(Ic.chevron_right),
+        // Справа — короткое значение, как в настройках iOS.
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (group.$1 == 'Обновления' && UpdateService.build > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text('1.4.${UpdateService.build}',
+                  style: const TextStyle(fontSize: 13, color: HutredTheme.muted)),
+            ),
+          Icon(Ic.chevron_right),
+        ]),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => _GroupPage(title: group.$1),
         )),
@@ -704,7 +714,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
-      heading('Подключение и данные'),
+      heading('Данные'),
       panel(
         child: Column(
           children: [

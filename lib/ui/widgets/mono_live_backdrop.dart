@@ -147,22 +147,28 @@ class _LivePainter extends CustomPainter {
       final center = Offset(c.dx * size.width, c.dy * size.height);
       final radius = big * r * (0.95 + 0.1 * k);
       final paint = Paint()
+        // Плавный спад почти по Гауссу: с тремя точками на тёмном фоне
+        // проступали «ступеньки» и край пятна казался рваным.
         ..shader = RadialGradient(colors: [
-          color.withValues(alpha: 0.30),
-          color.withValues(alpha: 0.12),
+          color.withValues(alpha: 0.26),
+          color.withValues(alpha: 0.21),
+          color.withValues(alpha: 0.14),
+          color.withValues(alpha: 0.07),
+          color.withValues(alpha: 0.025),
           color.withValues(alpha: 0),
-        ], stops: const [0, 0.45, 1])
+        ], stops: const [0, 0.2, 0.4, 0.6, 0.8, 1])
             .createShader(Rect.fromCircle(center: center, radius: radius));
       canvas.drawCircle(center, radius, paint);
     }
 
-    // Эквалайзер внизу, как на сайте: столбики ~ каждые 14 px.
+    // Эквалайзер внизу: реже и тише, чем раньше, и гаснет кверху —
+    // фон, а не «забор» за списком.
     final e = energy();
     final (lvl, kick) = music();
-    // На телефоне снизу меню и мини-плеер — зона выше, чтобы столбики были видны.
-    final zone = size.height * (size.width < 700 ? 0.6 : 0.46);
-    final count = (size.width / 14).clamp(16, 140).round();
-    const gap = 6.0;
+    final phone = size.width < 700;
+    final zone = size.height * (phone ? 0.5 : 0.4);
+    final count = (size.width / 24).clamp(12, 90).round();
+    final gap = phone ? 9.0 : 12.0;
     final w = (size.width - gap * (count + 1)) / count;
     if (w <= 0) return;
     final heights = bars.step(t, count, e, lvl, kick);
@@ -170,7 +176,12 @@ class _LivePainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Colors.white.withValues(alpha: 0.15), Colors.white.withValues(alpha: 0.02)],
+        colors: [
+          Colors.white.withValues(alpha: phone ? 0.085 : 0.11),
+          Colors.white.withValues(alpha: phone ? 0.03 : 0.04),
+          Colors.white.withValues(alpha: 0),
+        ],
+        stops: const [0, 0.55, 1],
       ).createShader(Rect.fromLTWH(0, size.height - zone, size.width, zone));
     for (var i = 0; i < count; i++) {
       final h = zone * heights[i];
@@ -212,12 +223,12 @@ class _Bars {
       final c = math.sin(t * 0.6 + i * 0.13) * 0.5 + 0.5;
       final shape = 0.5 * a + 0.3 * b + 0.2 * c;
       final center = 1 - ((i / (count - 1)) - 0.5).abs() * 1.4;
-      // Под музыкой: от 55% до 100% зоны; удары подбрасывают середину.
+      // Под музыкой: от 40% до 100% зоны; удары подбрасывают середину.
       final playing = real
-          ? 0.55 + 0.32 * lvl * (0.4 + 0.6 * shape) + 0.18 * kick * center.clamp(0.0, 1.0) * b
-          : 0.55 + 0.3 * shape;
-      // На паузе — ровные, чуть дышащие.
-      final idle = 0.5 + 0.05 * c;
+          ? 0.4 + 0.42 * lvl * (0.35 + 0.65 * shape) + 0.2 * kick * center.clamp(0.0, 1.0) * b
+          : 0.4 + 0.4 * shape;
+      // На паузе — низкие, чуть дышащие.
+      final idle = 0.32 + 0.06 * c;
       _tmp[i] = idle + (playing - idle) * energy;
     }
     for (var i = 0; i < count; i++) {

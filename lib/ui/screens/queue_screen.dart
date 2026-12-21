@@ -263,9 +263,9 @@ class _QueueSheetState extends State<QueueSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('СЕЙЧАС ИГРАЕТ',
+                    Text(k.sharp ? 'СЕЙЧАС ИГРАЕТ' : 'Сейчас играет',
                         style: TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: k.ok)),
+                            fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: k.sharp ? 0.8 : 0, color: k.ok)),
                     const SizedBox(height: 3),
                     Text(cur.title,
                         maxLines: 1,
@@ -345,15 +345,11 @@ class _QueueSheetState extends State<QueueSheet> {
               ]),
             ),
             onDismissed: (_) => player.removeFromQueue(i),
-            child: row(t,
-                onTap: () => player.jumpTo(i),
-                trailing: ReorderableDragStartListener(
-                  index: j,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Icon(Ic.drag_handle, color: k.muted),
-                  ),
-                )),
+            // Без ручки «≡»: переставить — долгое нажатие на строку.
+            child: ReorderableDelayedDragStartListener(
+              index: j,
+              child: row(t, onTap: () => player.jumpTo(i), trailing: TrackMenuButton(track: t)),
+            ),
           );
         },
       ),

@@ -499,7 +499,7 @@ class _Profile extends StatelessWidget {
         ],
         const SizedBox(height: 24),
         Row(children: [
-          stat('${store.tracks.length}', 'треков в медиатеке'),
+          stat('${store.tracks.length}', wide ? 'треков в медиатеке' : 'треков'),
           const SizedBox(width: 12),
           stat('${store.favorites.length}', 'любимых'),
           const SizedBox(width: 12),

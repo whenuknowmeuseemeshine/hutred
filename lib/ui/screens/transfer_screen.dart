@@ -346,8 +346,12 @@ class _TransferScreenState extends State<TransferScreen> {
           Text(t.error!, style: TextStyle(color: k.bad)),
         ],
       ];
+      // Пока поле пустое, искать нечего — кнопка неактивна.
       dock = SkButton('Найти треки',
-          primary: true, height: 52, expand: true, onTap: busy ? null : () => _start());
+          primary: true,
+          height: 52,
+          expand: true,
+          onTap: busy || _input.text.trim().isEmpty ? null : () => _start());
     } else {
       final notFound = t.items.where((i) => i.done && i.found == null).toList();
       final foundN = t.items.where((i) => i.found != null).length;
@@ -595,7 +599,7 @@ class _TransferScreenState extends State<TransferScreen> {
     final findButton = StyleButton(
       label: 'Найти треки',
       icon: Ic.search,
-      onPressed: busy ? null : _start,
+      onPressed: busy || _input.text.trim().isEmpty ? null : _start,
     );
 
     final field = Container(

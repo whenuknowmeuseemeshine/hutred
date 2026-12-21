@@ -750,17 +750,15 @@ class QueueList extends StatelessWidget {
               ),
             ],
           ),
-          trailing: ReorderableDragStartListener(
-            index: k,
-            child: Padding(
-              padding: EdgeInsets.all(8),
-              child: Icon(Ic.drag_handle),
-            ),
-          ),
         );
         // Ключ должен быть уникален, даже если трек стоит в очереди дважды.
         final key = ValueKey('${t.id}#$i');
-        final withMenu = TrackContextMenu(track: t, child: tile);
+        // Долгое нажатие — перетащить (ручек «≡» нет); меню — правой кнопкой.
+        final withMenu = ReorderableDelayedDragStartListener(
+          index: k,
+          child: TrackContextMenu(
+              track: t, longPress: const Duration(seconds: 30), child: tile),
+        );
         if (isCurrent) return KeyedSubtree(key: key, child: withMenu);
         return Dismissible(
           key: key,
