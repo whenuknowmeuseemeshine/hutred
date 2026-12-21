@@ -74,8 +74,10 @@
   </section>
 
   <section id="idle" hidden>
-    <h1>Hutred</h1>
-    <p>Эта страница открывается по ссылке из письма.</p>
+    <div class="mark ok">✓</div>
+    <h1>Почта подтверждена</h1>
+    <p>Если ты пришёл сюда по ссылке из письма — всё готово. Возвращайся в Hutred и входи.</p>
+    <a class="btn" href="hutred://auth">Открыть Hutred</a>
   </section>
 </main>
 <script>
@@ -135,9 +137,13 @@
   } else if (token || type) {
     // Подтверждение почты (signup, смена почты, приглашение).
     document.getElementById("open").href = "hutred://auth" + (token ? "#" + hash.toString() : "");
+    try { sessionStorage.setItem("hutred.done", "confirmed"); } catch (_) {}
     show("confirmed");
   } else {
-    show("idle");
+    // Обновили страницу (токен из адреса уже убран) — показываем то же, что было.
+    let done = null;
+    try { done = sessionStorage.getItem("hutred.done"); } catch (_) {}
+    show(done === "confirmed" ? "confirmed" : "idle");
   }
 </script>
 </body>
