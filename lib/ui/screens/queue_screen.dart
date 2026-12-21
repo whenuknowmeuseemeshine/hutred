@@ -459,7 +459,7 @@ class _Transport extends StatelessWidget {
               onTap: player.togglePlay,
               child: SizedBox.square(
                 dimension: 58,
-                child: Icon(player.playing ? Ic.pause_rounded : Ic.play_arrow_rounded,
+                child: Icon(player.wantsPlay ? Ic.pause_rounded : Ic.play_arrow_rounded,
                     color: k.btnFg, size: 30),
               ),
             ),

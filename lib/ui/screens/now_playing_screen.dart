@@ -1063,7 +1063,7 @@ class _SharpWide extends StatelessWidget {
             ),
             box(Icon(Ic.skip_previous_rounded), player.previous, width: 52),
             box(
-              SwapIcon(player.playing ? Ic.pause_rounded : Ic.play_arrow_rounded,
+              SwapIcon(player.wantsPlay ? Ic.pause_rounded : Ic.play_arrow_rounded,
                   color: HutredTheme.onAccent(accent), size: 26),
               player.togglePlay,
               filled: true,

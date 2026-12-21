@@ -872,6 +872,13 @@ class PlayerService extends ChangeNotifier {
   bool _pauseRequested = false;
   bool get pausePending => _loading && _pauseRequested;
 
+  /// Что показывать на кнопке «играть»: пока трек грузится, плеер ещё молчит,
+  /// поэтому смотрим на желание — нажали паузу или нет.
+  bool get wantsPlay => _loading ? !_pauseRequested : playing;
+
+  /// Кольцо загрузки. Нажали паузу — его нет, обычный значок «играть».
+  bool get showLoading => _loading && !_pauseRequested;
+
   static String _shortError(Object e) {
     final text = e.toString();
     if (text.contains('VideoUnavailable') || text.contains('unavailable')) {

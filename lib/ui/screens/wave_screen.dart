@@ -72,7 +72,7 @@ class WaveScreen extends StatelessWidget {
                             wave.start();
                           }
                         },
-                        icon: onWave && player.playing
+                        icon: onWave && player.wantsPlay
                             ? Ic.pause_rounded
                             : Ic.play_arrow_rounded,
                       ),
@@ -175,7 +175,7 @@ class WaveScreen extends StatelessWidget {
                       wave.start();
                     }
                   },
-                  icon: onWave && player.playing
+                  icon: onWave && player.wantsPlay
                       ? Ic.pause_rounded
                       : Ic.play_arrow_rounded,
                 ),
@@ -700,7 +700,7 @@ class _SharpWave extends StatelessWidget {
                               strokeWidth: 2, color: HutredTheme.onAccent(accent)),
                         )
                       : SwapIcon(
-                          onWave && player.playing
+                          onWave && player.wantsPlay
                               ? Ic.pause_rounded
                               : Ic.play_arrow_rounded,
                           color: HutredTheme.onAccent(accent)),
