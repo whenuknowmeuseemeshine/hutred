@@ -7,14 +7,17 @@ import '../../services/wave_service.dart';
 import '../actions.dart';
 import '../icons.dart';
 
-/// Сердечко и 👎 рядом. «Добавить в плейлист» — в меню трека.
+/// Сердечко и «Не нравится» рядом. «Добавить в плейлист» — в меню трека.
 /// Работает для любого трека: если его ещё нет в медиатеке,
 /// лайк сам добавит его туда.
 class LikeButtons extends StatelessWidget {
-  const LikeButtons({super.key, required this.track, this.size = 22});
+  const LikeButtons({super.key, required this.track, this.size = 22, this.dislike = true});
 
   final Track track;
   final double size;
+
+  /// Показывать «Не нравится» рядом с сердечком (в плеере на телефоне оно в «⋯»).
+  final bool dislike;
 
   @override
   Widget build(BuildContext context) {
@@ -45,8 +48,8 @@ class LikeButtons extends StatelessWidget {
             color: liked ? scheme.primary : null,
           ),
         ),
-        // 👎 — скрыть трек: он не будет играть в очередях, плейлистах и волне.
-        Builder(builder: (context) {
+        // «Не нравится» — скрыть трек: он не будет играть в очередях, плейлистах и волне.
+        if (dislike) Builder(builder: (context) {
           final wave = context.watch<WaveService>();
           final hidden = wave.isDisliked(track);
           return IconButton(

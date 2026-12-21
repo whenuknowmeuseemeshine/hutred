@@ -161,11 +161,13 @@ class _ArtistPickerScreenState extends State<ArtistPickerScreen> {
                 ],
                 const Text(
                   'Выбери пару любимых исполнителей — «Моя волна» сразу начнёт '
-                  'подбирать похожее. Потом подстроится под твои ♥.',
+                  'подбирать похожее. Потом подстроится под твои лайки.',
                   style: TextStyle(color: HutredTheme.muted),
                 ),
                 const SizedBox(height: 20),
                 TextField(
+                  // Ровная строка: буквы не прыгают при наборе.
+                  strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
                   controller: _query,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _search(),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/account_service.dart';
 import 'theme.dart';
+import 'icons.dart';
 import 'widgets/account_button.dart';
 import 'widgets/logo.dart';
 import 'widgets/user_avatar.dart';
@@ -91,11 +92,17 @@ class MonoSidebar extends StatelessWidget {
               ],
             ),
           ),
-          AccountBadge(compact: compact),
+          // Настройки — шестерёнка в карточке профиля; внизу ничего.
+          AccountBadge(
+            compact: compact,
+            onSettings: settings.isEmpty ? null : () => onSelect('settings'),
+            settingsSelected: selected == 'settings',
+          ),
           const SizedBox(height: 14),
           for (final i in top) tile(i),
           const Spacer(),
-          for (final i in settings) tile(i),
+          if (compact || !context.select<AccountService, bool>((a) => a.enabled && a.signedIn))
+            for (final i in settings) tile(i),
         ],
       ),
     );
@@ -504,8 +511,12 @@ class PhoneNav extends StatelessWidget {
 // ======================================================================
 
 class AccountBadge extends StatelessWidget {
-  const AccountBadge({super.key, this.compact = false});
+  const AccountBadge({super.key, this.compact = false, this.onSettings, this.settingsSelected = false});
   final bool compact;
+
+  /// Шестерёнка настроек справа в карточке (боковая панель «Моно»).
+  final VoidCallback? onSettings;
+  final bool settingsSelected;
 
   static void open(BuildContext context) => Navigator.of(context, rootNavigator: true)
       .push(MaterialPageRoute(builder: (_) => const AccountScreen()));
@@ -596,7 +607,31 @@ class AccountBadge extends StatelessWidget {
                   style: const TextStyle(fontSize: 11, color: Color(0xFFA3A3A3))),
             ]),
           ),
-          const Icon(Icons.chevron_right, size: 16, color: Color(0xFFA3A3A3)),
+          if (onSettings != null)
+            Tooltip(
+              message: 'Настройки',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onSettings,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: settingsSelected ? const Color(0xFF2A2A2A) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(Ic.settings_outlined,
+                        size: 19,
+                        color: settingsSelected ? HutredTheme.text : const Color(0xFFA3A3A3)),
+                  ),
+                ),
+              ),
+            )
+          else
+            const Icon(Icons.chevron_right, size: 16, color: Color(0xFFA3A3A3)),
         ]),
       );
     }

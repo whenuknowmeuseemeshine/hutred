@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
@@ -61,31 +62,66 @@ class HutredRelay {
   static String? country;
   static Future<void>? _region;
 
-  /// Раз за запуск: если пользователь выходит из России, музыкальные сервисы
-  /// сразу идут через посредника — без ожидания, пока прямой запрос отвалится.
-  /// С VPN в другую страну — напрямую, как обычно (и с запасным путём).
-  static Future<void> detectRegion() => _region ??= () async {
+  static DateTime? _checkedAt;
+
+  /// Где пользователь выходит в интернет: из России музыкальные сервисы сразу
+  /// идут через сервер, с VPN в другую страну — напрямую (и с запасным путём).
+  /// Проверяем при запуске, при каждом возвращении в приложение (не чаще раза
+  /// в минуту) и раз в 10 минут, пока играет музыка: VPN на телефоне включают
+  /// и выключают на ходу, а приложение неделями не перезапускается.
+  static Future<void> detectRegion({bool force = false}) {
+    final fresh = _checkedAt != null &&
+        DateTime.now().difference(_checkedAt!) < const Duration(minutes: 1);
+    if (_region != null && (!force || fresh)) return _region!;
+    return _region = () async {
+      String? c;
+      try {
+        final r = await http
+            .get(Uri.https('api.country.is', '/'))
+            .timeout(const Duration(seconds: 5));
+        final j = jsonDecode(r.body);
+        if (j is Map && j['country'] is String) c = j['country'] as String;
+      } catch (_) {}
+      if (c == null) {
         try {
           final r = await http
-              .get(Uri.https('api.country.is', '/'))
+              .get(Uri.https('ipinfo.io', '/country'))
               .timeout(const Duration(seconds: 5));
-          final j = jsonDecode(r.body);
-          if (j is Map && j['country'] is String) country = j['country'] as String;
+          final t = r.body.trim();
+          if (r.statusCode == 200 && t.length == 2) c = t;
         } catch (_) {}
-        if (country == null) {
-          try {
-            final r = await http
-                .get(Uri.https('ipinfo.io', '/country'))
-                .timeout(const Duration(seconds: 5));
-            final c = r.body.trim();
-            if (r.statusCode == 200 && c.length == 2) country = c;
-          } catch (_) {}
-        }
-        debugPrint('[Посредник] страна выхода: ${country ?? 'не узнал'}');
-        if (country == 'RU') {
-          _blocked.addAll(const ['youtube', 'soundcloud', 'spotify']);
-        }
-      }();
+      }
+      _checkedAt = DateTime.now();
+      if (c == null) {
+        debugPrint('[Посредник] страна выхода: не узнал, оставляю ${country ?? '—'}');
+        return;
+      }
+      final was = country;
+      country = c;
+      if (was != c) debugPrint('[Посредник] страна выхода: ${was ?? '—'} → $c');
+      if (c == 'RU') {
+        _blocked.addAll(const ['youtube', 'soundcloud', 'spotify']);
+      } else if (was == 'RU') {
+        // Включили VPN: снова пробуем напрямую — так быстрее.
+        _blocked.clear();
+      }
+    }();
+  }
+
+  /// Пора ли перепроверить страну (вызывается при загрузке трека).
+  static void maybeRecheck() {
+    if (_checkedAt == null ||
+        DateTime.now().difference(_checkedAt!) > const Duration(minutes: 10)) {
+      unawaited(detectRegion(force: true));
+    }
+  }
+
+  static AppLifecycleListener? _life;
+
+  /// Перепроверять страну, когда пользователь возвращается в приложение.
+  static void watchLifecycle() {
+    _life ??= AppLifecycleListener(onResume: () => unawaited(detectRegion(force: true)));
+  }
 
   /// Звук этого сервиса лучше сразу просить у сервера: пользователь в России
   /// или сервис уже не открылся напрямую в этот запуск.
@@ -168,6 +204,30 @@ class HutredRelay {
     final t = token();
     if (t != null) out['x-hutred-user'] = t;
     return out;
+  }
+
+  static final Set<String> _warmed = {};
+
+  /// Попросить сервер заранее скачать звук следующих треков ([['sc', id],
+  /// ['yt', id]]): когда до них дойдёт очередь, сервер отдаст их сразу.
+  static Future<void> warm(List<List<String>> items) async {
+    if (!available) return;
+    final fresh = [
+      for (final it in items)
+        if (_warmed.add('${it[0]}:${it[1]}')) it,
+    ];
+    if (fresh.isEmpty) return;
+    try {
+      await http
+          .post(Uri.parse('${url!.replaceAll(RegExp(r'/+$'), '')}/sign'),
+              headers: {...headers(const {}), 'content-type': 'application/json'},
+              body: jsonEncode({'items': fresh}))
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      for (final it in fresh) {
+        _warmed.remove('${it[0]}:${it[1]}');
+      }
+    }
   }
 
   /// Проверка сервера: работает ли и сколько через него прошло.

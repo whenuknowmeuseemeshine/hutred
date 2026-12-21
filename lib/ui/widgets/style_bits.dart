@@ -65,7 +65,7 @@ class StyleCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = HutredStyle.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    return Text(text.toUpperCase(),
+    return Text(st.sharp ? text.toUpperCase() : text,
         style: st.caption(
             color: color ?? (st.sharp ? accent : const Color(0xFFA3A3A3))));
   }
@@ -125,8 +125,8 @@ class StyleButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           shape: shape,
           padding: pad,
-          backgroundColor: accent,
-          foregroundColor: HutredTheme.onAccent(accent),
+          backgroundColor: st.mono ? HutredTheme.text : accent,
+          foregroundColor: st.mono ? Colors.black : HutredTheme.onAccent(accent),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
         ),
         child: child,
@@ -138,9 +138,12 @@ class StyleButton extends StatelessWidget {
         shape: shape,
         padding: pad,
         foregroundColor: HutredTheme.text,
-        backgroundColor: st.glass ? Colors.white.withValues(alpha: 0.06) : null,
-        side: BorderSide(
-            color: st.sharp ? const Color(0xFF333333) : Colors.white.withValues(alpha: 0.18)),
+        backgroundColor: st.glass
+            ? Colors.white.withValues(alpha: 0.12)
+            : st.sharp
+                ? null
+                : const Color(0xFF2A2A2A),
+        side: st.sharp ? const BorderSide(color: Color(0xFF333333)) : BorderSide.none,
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
       ),
       child: child,

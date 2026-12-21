@@ -50,7 +50,7 @@ class Artwork extends StatelessWidget {
     // Скругление зависит от стиля: у «Стекла» мягче, у «Резкого» углов нет.
     final r = radius * HutredStyle.of(context).artScale;
     child = ClipRRect(
-      borderRadius: BorderRadius.circular(size == null ? r : r.clamp(0, size! / 4)),
+      borderRadius: BorderRadius.circular(size == null ? r : r.clamp(0, size! / 2)),
       child: AspectRatio(aspectRatio: 1, child: child),
     );
     return size == null ? child : SizedBox.square(dimension: size, child: child);

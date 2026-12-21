@@ -359,6 +359,30 @@ class Ic {
         _ => LucideIcons.heartCrack,
       };
 
+  static IconData get view_list_rounded => switch (style) {
+        'glass' => Icons.view_list_rounded,
+        'sharp' => Icons.view_list_sharp,
+        _ => LucideIcons.list,
+      };
+
+  static IconData get grid_view_rounded => switch (style) {
+        'glass' => Icons.grid_view_rounded,
+        'sharp' => Icons.grid_view_sharp,
+        _ => LucideIcons.layoutGrid,
+      };
+
+  static IconData get reorder => switch (style) {
+        'glass' => Icons.reorder_rounded,
+        'sharp' => Icons.reorder_sharp,
+        _ => LucideIcons.listOrdered,
+      };
+
+  static IconData get arrow_back_ios_new_rounded => switch (style) {
+        'glass' => Icons.arrow_back_ios_new_rounded,
+        'sharp' => Icons.arrow_back_ios_new_sharp,
+        _ => LucideIcons.chevronLeft,
+      };
+
   static IconData get history => switch (style) {
         'glass' => Icons.history_rounded,
         'sharp' => Icons.history_sharp,
@@ -465,6 +489,12 @@ class Ic {
         'glass' => Icons.more_vert_rounded,
         'sharp' => Icons.more_vert_sharp,
         _ => LucideIcons.ellipsisVertical,
+      };
+
+  static IconData get more_horiz => switch (style) {
+        'glass' => Icons.more_horiz_rounded,
+        'sharp' => Icons.more_horiz_sharp,
+        _ => LucideIcons.ellipsis,
       };
 
   static IconData get move_down => switch (style) {

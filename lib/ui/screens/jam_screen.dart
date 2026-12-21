@@ -96,8 +96,8 @@ class JamScreen extends StatelessWidget {
                             color: style.glass
                                 ? accent.withValues(alpha: 0.45)
                                 : Colors.black.withValues(alpha: 0.5),
-                            blurRadius: 50,
-                            offset: const Offset(0, 18)),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8)),
                       ],
               ),
               child: Artwork(track: now, size: wide ? 150 : 96, radius: 10),
@@ -218,7 +218,7 @@ class _Head extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(0, 28, 0, 10),
-        child: Text(text.toUpperCase(),
+        child: Text(HutredStyle.of(context).sharp ? text.toUpperCase() : text,
             style: HutredStyle.of(context)
                 .caption(color: Theme.of(context).colorScheme.primary)),
       );
@@ -305,7 +305,10 @@ class _InviteList extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
             backgroundImage: fr.avatarUrl == null ? null : netImage(fr.avatarUrl!),
-            child: fr.avatarUrl == null ? Icon(Ic.person_outline, size: 18) : null,
+            child: fr.avatarUrl == null
+                ? Text(fr.name.replaceFirst('@', '').isEmpty ? '?' : fr.name.replaceFirst('@', '').characters.first.toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w700))
+                : null,
           ),
           title: Text(fr.name),
           subtitle: () {

@@ -111,7 +111,7 @@ class WaveScreen extends StatelessWidget {
                         else
                           const StylePanel(
                             child: Text(
-                              'Нажми на круг — волна подберёт музыку по трекам с ♥ и тому, '
+                              'Нажми на круг — волна подберёт музыку по любимым трекам и тому, '
                               'что ты часто слушаешь. Лайк делает похожее чаще, '
                               '«не нравится» убирает трек навсегда.',
                               style: TextStyle(color: HutredTheme.muted, height: 1.45),
@@ -143,7 +143,7 @@ class WaveScreen extends StatelessWidget {
               if (!phoneLayout) ...[
                 const SizedBox(height: 8),
                 const Text(
-                  'Подбирается по трекам с ♥ и тем, что ты часто слушаешь. '
+                  'Подбирается по любимым трекам и тем, что ты часто слушаешь. '
                   'Лайк делает похожее чаще, дизлайк убирает трек навсегда.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: HutredTheme.muted, height: 1.4),
@@ -219,7 +219,7 @@ class WaveScreen extends StatelessWidget {
                 SizedBox(height: phoneLayout ? 12 : 28),
                 if (store.favorites.isEmpty)
                   const Text(
-                    'Совет: поставь ♥ нескольким любимым трекам — волна станет точнее.',
+                    'Совет: добавь в любимые несколько треков — волна станет точнее.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: HutredTheme.muted, fontSize: 13),
                   ),
@@ -268,10 +268,12 @@ class WaveScreen extends StatelessWidget {
               children: [
                 // GIF анимируется сам; размываем и затемняем, как на других
                 // вкладках, — текст читается, а от картинки остаётся свет.
-                ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: Image.file(
+                // Маленькая копия, растянутая плавно, — вместо фильтра размытия.
+                Builder(
+                  builder: (_) => Image.file(
                     File(bg),
+                    cacheWidth: 40,
+                    filterQuality: FilterQuality.medium,
                     fit: BoxFit.cover,
                     alignment: phoneLayout ? Alignment.topCenter : Alignment.center,
                     gaplessPlayback: true,

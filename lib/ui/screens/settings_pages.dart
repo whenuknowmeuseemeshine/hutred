@@ -24,13 +24,13 @@ const _pageSubtitles = {
   'Сеть и YouTube': 'Как Hutred достаёт музыку, если что-то заблокировано',
   'Discord': 'Друзья в Discord видят, что ты слушаешь',
   'Загрузки и кэш': 'Что лежит на диске и сколько места занимает',
-  'Обновления': 'Версия и как Hutred живёт на компьютере',
+  'Обновления': 'Версия и что нового',
   'Админ': 'Общие ключи, сервер, сеть и YouTube — для всех пользователей Hutred',
 };
 
 Color _hashColor(String s) {
-  final h = s.hashCode;
-  return HSLColor.fromAHSL(1, (h % 360).toDouble(), 0.22, 0.30).toColor();
+  // Без цветных «андроидных» кружков: все аватары-буквы серые.
+  return const Color(0xFF2E2E2E);
 }
 
 String _fmtBytes(int b) => b >= 1024 * 1024 * 1024
@@ -147,7 +147,7 @@ class _LookSections extends StatelessWidget {
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (final c in accentPresets)
             _Swatch2(color: c, selected: s.accent.toARGB32() == c.toARGB32(), onTap: () => s.accent = c),
-          SkButton(isPreset ? 'Свой…' : 'Свой ✓', height: 30,
+          SkButton(isPreset ? 'Свой…' : 'Свой', height: 30,
               onTap: () => pickColor('Свой акцентный цвет', s.accent, (c) => s.accent = c)),
         ]),
       ),
@@ -253,7 +253,7 @@ class _LookSections extends StatelessWidget {
         labeled('Вкладки', const _TabsGrid(columns: 2), top: true)
       else ...[
         Text(HutredTheme.desktop ? 'Вкладки' : 'Нижнее меню', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-        Text('Тяни за значок слева, чтобы поменять порядок. Выключенные — в «Настройках»', style: k.small),
+        Text('Подержи строку и перетащи, чтобы поменять порядок. Выключенные — в «Настройках»', style: k.small),
         const _TabsGrid(columns: 1),
       ],
     ]);
@@ -286,11 +286,15 @@ class _PhoneRotationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsStore>();
-    return SwitchListTile(
-      title: const Text('Разрешить поворот'),
-      subtitle: const Text('Поворачивать интерфейс вместе с телефоном'),
-      value: settings.allowPhoneRotation,
-      onChanged: (value) => settings.allowPhoneRotation = value,
+    // Как остальные строки настроек: без лишнего отступа слева.
+    return SkRow(
+      filled: false,
+      title: 'Разрешить поворот',
+      sub: 'Поворачивать интерфейс вместе с телефоном',
+      trailing: SkToggle(
+        value: settings.allowPhoneRotation,
+        onChanged: (value) => settings.allowPhoneRotation = value,
+      ),
     );
   }
 }
@@ -411,14 +415,17 @@ class _TabsGrid extends StatelessWidget {
         height: double.infinity,
         child: Icon(Icons.drag_indicator_rounded, size: 18, color: k.muted),
       );
-      return Opacity(
+      final rowBox = Opacity(
         opacity: hidden && !dragging ? 0.55 : 1,
         child: Container(
           height: columns == 1 ? 46 : 40,
           padding: const EdgeInsets.only(left: 5, right: 10),
           decoration: BoxDecoration(color: k.inner, borderRadius: BorderRadius.circular(k.sharp ? 0 : 10)),
           child: Row(children: [
-            if (dragging)
+            // На телефоне ручки нет: строку переставляют долгим нажатием.
+            if (columns == 1)
+              const SizedBox(width: 7)
+            else if (dragging)
               handle
             else
               Tooltip(
@@ -446,6 +453,9 @@ class _TabsGrid extends StatelessWidget {
           ]),
         ),
       );
+      return columns == 1 && !dragging
+          ? ReorderableDelayedDragStartListener(index: i, child: rowBox)
+          : rowBox;
     }
 
     if (columns == 1) {
@@ -1094,7 +1104,7 @@ class _LibraryPageState extends State<_LibraryPage> {
               const Text('Добавленное — сразу в любимые',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('Как в Spotify: получает ♥ и качается с любимыми', style: k.small),
+              Text('Как в Spotify: сразу попадает в любимые и скачивается', style: k.small),
             ]),
           ),
           const SizedBox(width: 12),
@@ -1173,7 +1183,7 @@ class _LibraryPageState extends State<_LibraryPage> {
         if (hidden.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Text('Треки с 👎 не играют в очередях, плейлистах и волне. Пока таких нет',
+            child: Text('Треки с «Не нравится» не играют в очередях, плейлистах и волне. Пока таких нет',
                 style: k.sub),
           )
         else
@@ -1182,14 +1192,29 @@ class _LibraryPageState extends State<_LibraryPage> {
               SkRow(
                 filled: false,
                 divider: true,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _hashColor('${t.artist}${t.title}'),
-                    borderRadius: BorderRadius.circular(k.sharp ? 0 : 6),
-                  ),
-                ),
+                // Обложка — если трек есть в медиатеке, иначе серый квадрат с нотой.
+                leading: Builder(builder: (context) {
+                  final lt = t.title.toLowerCase(), la = t.artist.toLowerCase();
+                  Track? found;
+                  for (final x in context.read<LibraryStore>().tracks) {
+                    if (x.title.toLowerCase() == lt && x.artist.toLowerCase() == la) {
+                      found = x;
+                      break;
+                    }
+                  }
+                  if (found != null && found.artworkUrl != null) {
+                    return Artwork(track: found, size: 36, radius: 6);
+                  }
+                  return Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF262626),
+                      borderRadius: BorderRadius.circular(k.sharp ? 0 : 6),
+                    ),
+                    child: Icon(Ic.library_music_outlined, size: 18, color: const Color(0xFF8A8A8A)),
+                  );
+                }),
                 title: t.title,
                 sub: t.artist,
                 trailing: SkChip('Вернуть', height: 30, onTap: () => wave.undislikeKey(t.key)),
@@ -1437,10 +1462,9 @@ class _NetPage extends StatelessWidget {
 
     final noVpn = SkCard(
       child: SkGap(gap: 12, children: [
-        const SkCap('Сервер Hutred'),
         SkRow(
           title: 'Сервер Hutred',
-          sub: 'Когда трек не открывается',
+          sub: 'Через сервер, когда трек не открывается напрямую',
           trailing: Text(relayStatus,
               style: TextStyle(
                   fontSize: 12,
@@ -1589,8 +1613,7 @@ class _HostCheckCardState extends State<_HostCheckCard> {
   Widget build(BuildContext context) {
     final s = context.watch<SettingsStore>();
     final k = Sk.of(context);
-    final mono = k.st.caption(color: k.text, size: 13).copyWith(
-        fontFamily: 'JetBrains Mono', fontFamilyFallback: const ['Consolas', 'monospace']);
+    final mono = TextStyle(fontSize: 14, color: k.text, fontFeatures: const [FontFeature.tabularFigures()]);
     final browser = _browsers.containsKey(s.youtubeCookiesBrowser) ? s.youtubeCookiesBrowser : '';
     return SkCard(
       child: SkGap(gap: 12, children: [
@@ -1926,9 +1949,10 @@ class _DownloadsPageState extends State<_DownloadsPage> {
       child: SkGap(gap: 10, children: [
         Text('Загрузки', style: k.h),
         Text(
-          '${tracksWord(off.count)} играют без интернета'
-          '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}. '
-          'Скачать — в меню трека или кнопкой ⬇ у плейлиста',
+          off.count == 0 && off.pending == 0
+              ? 'Пока ничего не скачано. Скачать можно из меню трека или кнопкой «Скачать» на странице плейлиста'
+              : '${tracksWord(off.count)} играют без интернета'
+                  '${off.pending > 0 ? ' · качается ещё ${off.pending}' : ''}',
           style: k.sub,
         ),
         SkRow(
@@ -2010,50 +2034,16 @@ class _DownloadsPageState extends State<_DownloadsPage> {
       ]),
     );
 
-    Widget q(String v, String name, String size) {
-      final on = s.audioQuality == v;
-      return Material(
-        color: on ? k.chip : Colors.transparent,
-        borderRadius: BorderRadius.circular(k.ri),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(k.ri),
-          onTap: () => s.audioQuality = v,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(children: [
-              Container(
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: k.sharp ? BoxShape.rectangle : BoxShape.circle,
-                  border: Border.all(color: on ? k.btn : k.ghost, width: 2),
-                ),
-                child: on
-                    ? Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                            color: k.btn, shape: k.sharp ? BoxShape.rectangle : BoxShape.circle),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text(name, style: const TextStyle(fontSize: 14))),
-              Text(size, style: k.small),
-            ]),
-          ),
-        ),
-      );
-    }
-
+    const sizes = {'best': '~6 МБ', 'normal': '~3 МБ', 'saver': '~1,5 МБ'};
     final quality = SkCard(
       child: SkGap(gap: 10, children: [
         Text('Качество', style: k.h),
-        q('best', 'Лучшее', '~6 МБ/трек'),
-        q('normal', 'Обычное', '~3 МБ/трек'),
-        q('saver', 'Экономия', '~1,5 МБ/трек'),
-        Text('Для треков с YouTube', style: k.small),
+        SkSeg<String>(
+          options: const [('best', 'Лучшее'), ('normal', 'Обычное'), ('saver', 'Экономия')],
+          value: sizes.containsKey(s.audioQuality) ? s.audioQuality : 'best',
+          onChanged: (v) => s.audioQuality = v,
+        ),
+        Text('${sizes[s.audioQuality] ?? sizes['best']} на трек · для треков с YouTube', style: k.small),
       ]),
     );
 
@@ -2100,7 +2090,7 @@ class _UpdatesPage extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 220, maxWidth: 460),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                  'Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}',
+                  'Hutred ${UpdateService.build == 0 ? '· локальная сборка' : '1.4.${UpdateService.build}'}${UpdateService.isBeta ? ' · тест' : ''}',
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(ok ? '● $status' : status,
@@ -2119,7 +2109,7 @@ class _UpdatesPage extends StatelessWidget {
       ),
     );
 
-    final notes = (u.notes ?? '').trim();
+    final notes = (u.notes ?? '').replaceAll(RegExp(r'\s*\(#\d+\)'), '').trim();
     final news = SkCard(
       child: SkGap(gap: 12, children: [
         const SkCap('Что нового'),
@@ -2274,12 +2264,16 @@ class _AdminPageState extends State<_AdminPage> {
       if (context.mounted) AppActions.toast(context, err ?? done);
     }
 
-    Widget stat(String v, String label) => SkCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(v, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(label, style: k.sub),
-          ]),
+    // Три цифры всегда в одну строку — и на телефоне тоже.
+    Widget stat(String v, String label) => Expanded(
+          child: SkCard(
+            padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(v, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: k.small),
+            ]),
+          ),
         );
 
     Widget keyRow({
@@ -2301,10 +2295,7 @@ class _AdminPageState extends State<_AdminPage> {
           final val = Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: k.st.caption(color: const Color(0xFF9A9A9A), size: 13).copyWith(
-                  fontFamily: 'JetBrains Mono',
-                  fontFamilyFallback: const ['Consolas', 'monospace'],
-                  letterSpacing: 0));
+              style: const TextStyle(fontSize: 13, color: Color(0xFF9A9A9A)));
           final st = Text(isShared ? 'У всех' : 'Нет',
               style: TextStyle(
                   fontSize: 12, fontWeight: FontWeight.w600, color: isShared ? k.ok : k.muted));
@@ -2343,6 +2334,8 @@ class _AdminPageState extends State<_AdminPage> {
         builder: (d) => AlertDialog(
           title: const Text('Адрес сервера'),
           content: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             autofocus: true,
             decoration: const InputDecoration(hintText: 'https://1-2-3-4.sslip.io'),
@@ -2366,10 +2359,12 @@ class _AdminPageState extends State<_AdminPage> {
     }
 
     return SkGap(gap: 20, children: [
-      SkCols(minWidth: 640, children: [
+      Row(children: [
         stat(_users == null ? '…' : '$_users', 'пользователей'),
-        stat('${jam.onlineCount}', 'в сети сейчас'),
-        stat('${jam.onLatest(latest)}', 'в сети на сборке $latest'),
+        const SizedBox(width: 8),
+        stat('${jam.onlineCount}', 'в сети'),
+        const SizedBox(width: 8),
+        stat('${jam.onLatest(latest)}', 'на сборке $latest'),
       ]),
       // Сеть и YouTube — теперь здесь: обычные пользователи их не видят.
       const _NetPage(),
@@ -2506,6 +2501,8 @@ class _CrossfadeSecondsFieldState extends State<_CrossfadeSecondsField> {
     return SizedBox(
       width: 74,
       child: TextField(
+        // Ровная строка: буквы не прыгают при наборе.
+        strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
         controller: _c,
         focusNode: _focus,
         enabled: widget.enabled,

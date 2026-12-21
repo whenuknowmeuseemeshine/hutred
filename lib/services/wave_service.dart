@@ -668,7 +668,7 @@ class WaveService extends ChangeNotifier {
       {bool forWave = true}) async {
     if (seeds.isEmpty) {
       throw Exception(
-          'Добавь в медиатеку несколько треков и поставь им ♥ — волна подстроится под них');
+          'Добавь в медиатеку несколько треков и добавь их в любимые — волна подстроится под них');
     }
     final unfamiliar = forWave && _unfamiliar;
     final candidates = <Track>[];

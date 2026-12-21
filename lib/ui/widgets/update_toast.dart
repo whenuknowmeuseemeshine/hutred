@@ -57,7 +57,7 @@ class _UpdateToastState extends State<UpdateToast> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Что нового · сборка ${u.latestBuild ?? ''}'),
-        content: Text((u.notes ?? '').isEmpty ? 'Исправления и улучшения' : u.notes!),
+        content: Text((u.notes ?? '').isEmpty ? 'Исправления и улучшения' : u.notes!.replaceAll(RegExp(r'\s*\(#\d+\)'), '')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Понятно')),
         ],

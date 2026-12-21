@@ -88,10 +88,9 @@ class Sk {
 
   double get titleSize => glass ? 30 : sharp ? 40 : 36;
 
-  TextStyle get capStyle => st.caption(color: muted, size: 12).copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1,
-      );
+  TextStyle get capStyle => sharp
+      ? st.caption(color: muted, size: 12).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1)
+      : TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: text);
   TextStyle get h => const TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
   TextStyle get sub => TextStyle(fontSize: 13, color: muted, height: 1.35);
   TextStyle get small => TextStyle(fontSize: 12, color: muted, height: 1.35);
@@ -126,7 +125,7 @@ class SkCap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: Sk.of(context).capStyle);
+      Text(Sk.of(context).sharp ? text.toUpperCase() : text, style: Sk.of(context).capStyle);
 }
 
 /// Переключатель 44×26 по макету.
@@ -277,13 +276,14 @@ class SkButton extends StatelessWidget {
     final fg = primary ? k.btnFg : k.text;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(k.sharp ? 0 : height / 2),
-      side: primary ? BorderSide.none : BorderSide(color: k.ghost),
+      // Второстепенные — серая «таблетка» без обводки (у «Резкого» — рамка).
+      side: primary || !k.sharp ? BorderSide.none : BorderSide(color: k.ghost),
     );
     final label0 = k.sharp ? label.toUpperCase() : label;
     return Opacity(
       opacity: onTap == null ? 0.45 : 1,
       child: Material(
-        color: primary ? k.btn : Colors.transparent,
+        color: primary ? k.btn : (k.sharp ? Colors.transparent : (k.glass ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF2A2A2A))),
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -324,7 +324,7 @@ class SkChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Sk.of(context);
     return Material(
-      color: selected ? k.btn : k.chip,
+      color: selected ? k.btn : (k.sharp ? k.chip : (k.glass ? Colors.white.withValues(alpha: 0.12) : const Color(0xFF2A2A2A))),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(k.sharp ? 0 : height / 2),
         side: k.sharp && !selected ? BorderSide(color: k.ghost) : BorderSide.none,

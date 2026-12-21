@@ -94,9 +94,12 @@ class NowPlayingScreen extends StatelessWidget {
 
     // «Резкий»: ровный тёмный фон без подкраски.
     if (HutredStyle.of(context).sharp) return page(ink);
-    // Фон — из цвета обложки, как в больших стриминговых плеерах.
-    if (!settings.tintFromCover) return page(Theme.of(context).colorScheme.primary);
-    return CoverColorBuilder(track: track, builder: (context, c) => page(c));
+    // Фон — из цвета обложки, как в больших стриминговых плеерах; всегда тёмный.
+    // Без подкраски под обложку — нейтральный тёмно-серый, а не цвет акцента
+    // (у «Моно» он белый, и плеер становился светло-серым).
+    // Плеер всегда подкрашен под обложку, как в Spotify, — независимо от
+    // настройки «Подкрашивать под обложку» (она про акцент всего приложения).
+    return CoverColorBuilder(track: track, builder: (context, c) => page(darkTint(c)));
   }
 }
 
@@ -168,6 +171,28 @@ class _SwipeToCollapseState extends State<_SwipeToCollapse> {
   }
 }
 
+/// «Играет из …»: волна, любимые, медиатека или сервис.
+String playingFrom(BuildContext context, Track track) {
+  final wave = context.watch<WaveService>();
+  final store = context.watch<LibraryStore>();
+  if (wave.radioLabel != null) return wave.radioLabel!;
+  if (wave.isWaveTrack(track)) return 'Моя волна';
+  final saved = store.byId(track.id) ?? store.findBySource(track.source, track.uri);
+  if (saved?.favorite ?? false) return 'Любимые треки';
+  if (saved != null) return 'Медиатека';
+  return sourceLabel(track.source);
+}
+
+/// Тёмный фон из цвета обложки: слишком светлое (белая обложка, белый акцент)
+/// притемняем, чтобы белый текст читался.
+Color darkTint(Color c) {
+  final h = HSLColor.fromColor(c);
+  return h
+      .withLightness(h.lightness.clamp(0.0, 0.32).toDouble())
+      .withSaturation(h.saturation.clamp(0.0, 0.65).toDouble())
+      .toColor();
+}
+
 class _TopBar extends StatelessWidget {
   const _TopBar();
 
@@ -186,21 +211,20 @@ class _TopBar extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
             icon: Icon(Ic.keyboard_arrow_down_rounded, size: 32),
           ),
+        // Откуда играет — как в Spotify. Источник и «Не нравится» — в меню «⋯».
         Expanded(
-          child: Text(
-            context.watch<WaveService>().radioLabel?.toUpperCase() ??
-                'ИСТОЧНИК: ${sourceLabel(track.source).toUpperCase()}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-                fontSize: 11, letterSpacing: 1.2, color: Colors.white70),
-          ),
+          child: Column(children: [
+            const Text('Играет из',
+                style: TextStyle(fontSize: 12, color: Colors.white70)),
+            Text(
+              playingFrom(context, track),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ]),
         ),
-        if (context.watch<WaveService>().isWaveTrack(track))
-          IconButton(
-            tooltip: 'Не нравится',
-            onPressed: () => context.read<WaveService>().dislike(track),
-            icon: Icon(Ic.thumb_down_alt_outlined),
-          ),
         TrackMenuButton(track: track),
       ],
     );
@@ -236,7 +260,7 @@ class _TitleRow extends StatelessWidget {
               ],
             ),
           ),
-          LikeButtons(track: track, size: 28),
+          LikeButtons(track: track, size: 28, dislike: false),
         ],
       ),
     );
@@ -280,12 +304,8 @@ class _Cover extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: const [
-                  BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 40,
-                      offset: Offset(0, 16)),
-                ],
+                // Без большой тени: на части устройств размытие рисовалось
+                // «ступеньками» вокруг обложки.
               ),
               child: Stack(children: [
                 Hero(
@@ -458,8 +478,13 @@ class LyricsPage extends StatelessWidget {
       backgroundColor: color,
       appBar: AppBar(
         backgroundColor: color,
-        // На телефоне закрываем смахиванием вниз, стрелка не нужна.
-        automaticallyImplyLeading: !isTouchPlatform,
+        // Кнопка «свернуть» есть всегда: смахивание вниз догадаться трудно.
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Свернуть',
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: Icon(Ic.keyboard_arrow_down_rounded, size: 30),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -583,7 +608,7 @@ class _BigCover extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: const [
-                    BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 16)),
+                    BoxShadow(color: Color(0x55000000), blurRadius: 16, offset: Offset(0, 8)),
                   ],
                 ),
                 child: TrackContextMenu(
@@ -712,27 +737,21 @@ class QueueList extends StatelessWidget {
               )),
           subtitle: Row(
             children: [
-              if (player.isRecommended(t)) ...[
-                Icon(Ic.auto_awesome,
-                    size: 13, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: 4),
-              ],
+              if (player.isRecommended(t)) const SmartMark(),
               Expanded(
                 child: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
-          trailing: ReorderableDragStartListener(
-            index: k,
-            child: Padding(
-              padding: EdgeInsets.all(8),
-              child: Icon(Ic.drag_handle),
-            ),
-          ),
         );
         // Ключ должен быть уникален, даже если трек стоит в очереди дважды.
         final key = ValueKey('${t.id}#$i');
-        final withMenu = TrackContextMenu(track: t, child: tile);
+        // Долгое нажатие — перетащить (ручек «≡» нет); меню — правой кнопкой.
+        final withMenu = ReorderableDelayedDragStartListener(
+          index: k,
+          child: TrackContextMenu(
+              track: t, longPress: const Duration(seconds: 30), child: tile),
+        );
         if (isCurrent) return KeyedSubtree(key: key, child: withMenu);
         return Dismissible(
           key: key,

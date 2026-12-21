@@ -25,10 +25,10 @@ class UserAvatar extends StatelessWidget {
       return Container(
         width: radius * 2,
         height: radius * 2,
-        color: scheme.primary,
+        color: const Color(0xFF2E2E2E),
         alignment: Alignment.center,
         child: url == null
-            ? DefaultTextStyle.merge(style: TextStyle(color: scheme.onPrimary), child: letter)
+            ? DefaultTextStyle.merge(style: TextStyle(color: Color(0xFFE0E0E0)), child: letter)
             : Image.network(url,
                 width: radius * 2,
                 height: radius * 2,
@@ -38,8 +38,8 @@ class UserAvatar extends StatelessWidget {
     }
     return CircleAvatar(
       radius: radius,
-      backgroundColor: scheme.primary,
-      foregroundColor: scheme.onPrimary,
+      backgroundColor: const Color(0xFF2E2E2E),
+      foregroundColor: const Color(0xFFE0E0E0),
       foregroundImage: url == null ? null : netImage(url),
       onForegroundImageError: url == null ? null : (_, __) {},
       child: letter,

@@ -151,7 +151,7 @@ class TransportControls extends StatelessWidget {
               foregroundColor: playFg,
             ),
             onPressed: player.togglePlay,
-            child: player.loading
+            child: player.loading && player.playing // на паузе не крутится
                 ? Stack(
                     alignment: Alignment.center,
                     children: [
@@ -255,26 +255,75 @@ class ShuffleIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final c = color ?? (on ? accent : Colors.white70);
-    return SizedBox(
-      width: size,
-      height: size + 7,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, smart)),
-          const SizedBox(height: 3),
-          Container(
-            width: 4,
-            height: 4,
-            decoration: BoxDecoration(
-              color: on ? c : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
+    // Значок того же размера, что соседние кнопки, — иначе он стоял выше их.
+    // Точка или звёздочка висят под ним и в раскладке места не занимают.
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(clipBehavior: Clip.none, children: [
+        CustomPaint(size: Size.square(size), painter: _ShufflePainter(c, false)),
+        if (on)
+          Positioned(
+            left: (size - 7) / 2,
+            top: size + 1,
+            width: 7,
+            height: 7,
+            child: smart
+                ? CustomPaint(painter: _SparklePainter(c))
+                : Center(
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                    ),
+                  ),
           ),
-        ],
-      ),
+      ]),
     );
   }
+}
+
+/// Белая звёздочка у трека, который подмешало умное перемешивание
+/// (как зелёная звёздочка в Spotify).
+class SmartMark extends StatelessWidget {
+  const SmartMark({super.key, this.size = 11, this.color});
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Подобрано умным перемешиванием',
+        child: Padding(
+          padding: const EdgeInsets.only(right: 5),
+          child: SizedBox.square(
+            dimension: size,
+            child: CustomPaint(painter: _SparklePainter(color ?? Colors.white)),
+          ),
+        ),
+      );
+}
+
+/// Четырёхлучевая звёздочка под значком умного перемешивания.
+class _SparklePainter extends CustomPainter {
+  _SparklePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final cx = s.width / 2, cy = s.height / 2, r = s.width / 2, k = r * 0.18;
+    canvas.drawPath(
+      Path()
+        ..moveTo(cx, cy - r)
+        ..quadraticBezierTo(cx + k, cy - k, cx + r, cy)
+        ..quadraticBezierTo(cx + k, cy + k, cx, cy + r)
+        ..quadraticBezierTo(cx - k, cy + k, cx - r, cy)
+        ..quadraticBezierTo(cx - k, cy - k, cx, cy - r)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.color != color;
 }
 
 class _ShufflePainter extends CustomPainter {

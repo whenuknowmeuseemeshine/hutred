@@ -5,6 +5,7 @@ import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../theme.dart';
 import '../widgets/settings_kit.dart';
+import '../widgets/h_controls.dart';
 
 /// Эквалайзер: полосы частот и готовые настройки.
 class EqualizerScreen extends StatefulWidget {
@@ -226,7 +227,7 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
                           ? const EdgeInsets.fromLTRB(16, 0, 16, 8)
                           : const EdgeInsets.fromLTRB(16, 0, 16, 96),
                       children: [
-                        SwitchListTile(
+                        HSwitchTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Включить эквалайзер'),
                           value: _on,

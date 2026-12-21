@@ -108,7 +108,9 @@ class MiniPlayer extends StatelessWidget {
                         const SizedBox(height: 2),
                         // На телефоне нажатие на исполнителя открывает плеер,
                         // а не карточку исполнителя.
-                        GestureDetector(
+                        Row(children: [
+                          if (player.error == null && player.isRecommended(track)) const SmartMark(),
+                          Flexible(child:                         GestureDetector(
                           child: Text(
                           player.error ?? track.artist,
                           maxLines: 1,
@@ -120,13 +122,14 @@ class MiniPlayer extends StatelessWidget {
                                 : HutredTheme.muted,
                           ),
                         ),
-                        ),
+                        )),
+                        ]),
                       ],
                     ),
                   ),
                   const DevicesButton(),
                   if (HutredTheme.desktop && width >= 380) LikeButtons(track: track),
-                  player.loading
+                  player.loading && player.playing
                       ? const Padding(
                           padding: EdgeInsets.all(12),
                           child: SizedBox.square(
@@ -252,7 +255,9 @@ class PlayerBar extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w700)),
                             const SizedBox(height: 2),
-                            MouseRegion(
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (player.error == null && player.isRecommended(track)) const SmartMark(),
+                            Flexible(child: MouseRegion(
                               cursor: player.error == null ? SystemMouseCursors.click : MouseCursor.defer,
                               child: GestureDetector(
                                 // На телефоне нажатие на бар открывает плеер, а не исполнителя.
@@ -268,7 +273,8 @@ class PlayerBar extends StatelessWidget {
                                             ? scheme.error
                                             : HutredTheme.muted)),
                               ),
-                            ),
+                            )),
+                            ]),
                           ],
                         ),
                       ),
@@ -308,7 +314,7 @@ class PlayerBar extends StatelessWidget {
                   const volumeWidth = 150.0;
                   const volumeGap = 4.0;
                   var panelsWidth = 3 * kMinInteractiveDimension;
-                  if (style.glass) {
+                  if (style.glass || style.mono) {
                     final labelStyle = Theme.of(context).textTheme.bodyMedium!
                         .merge(_PanelToggle.labelStyle);
                     panelsWidth = 0;
@@ -423,6 +429,26 @@ class _PanelToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = HutredStyle.of(context);
     final accent = Theme.of(context).colorScheme.primary;
+    // «Моно», как в макете: просто слова, включённое — белое.
+    if (style.mono && !compact) {
+      return Tooltip(
+        message: on ? 'Скрыть: ${label.toLowerCase()}' : label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              child: Text(label,
+                  style: labelStyle.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: on ? Colors.white : const Color(0xFFA3A3A3))),
+            ),
+          ),
+        ),
+      );
+    }
     if (style.glass && !compact) {
       return Padding(
         padding: const EdgeInsets.only(right: 6),

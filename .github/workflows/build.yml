@@ -16,7 +16,9 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    # beta — тестовые сборки: выкладываются отдельно (beta.json), обычные
+    # пользователи их не получают.
+    branches: [main, beta]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -62,7 +64,7 @@ jobs:
           cp xray-tmp/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           rm -rf xray.zip xray-tmp
       - run: flutter pub get
-      - run: flutter build apk --release --split-per-abi --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --build-number=${{ github.run_number }}
+      - run: flutter build apk --release --split-per-abi --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --dart-define=HUTRED_CHANNEL=${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }} --build-number=${{ github.run_number }}
       - run: mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Hutred.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -72,7 +74,7 @@ jobs:
   # Репозиторий открытый — сборки бесплатные, iPhone собираем при каждой
   # выкладке. Вручную (проверка) — только с галочкой.
   ios:
-    if: github.event_name != 'workflow_dispatch' || inputs.ios
+    if: (github.event_name != 'workflow_dispatch' || inputs.ios) && github.ref != 'refs/heads/beta'
     # Mac у GitHub: последняя версия (старые образы GitHub отключает).
     runs-on: macos-latest
     steps:
@@ -88,7 +90,7 @@ jobs:
           gem install xcodeproj --no-document
           ruby ios/scripts/add_widget.rb
       # Без подписи: подписывает SideStore/Sideloadly твоим Apple ID при установке.
-      - run: flutter build ios --release --no-codesign --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --build-number=${{ github.run_number }} --build-name=1.4.${{ github.run_number }}
+      - run: flutter build ios --release --no-codesign --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --dart-define=HUTRED_CHANNEL=${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }} --build-number=${{ github.run_number }} --build-name=1.4.${{ github.run_number }}
       - name: Собрать .ipa
         run: |
           mkdir -p Payload
@@ -124,7 +126,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --build-number=${{ github.run_number }}
+      - run: flutter build windows --release --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} --dart-define=SUPABASE_KEY=${{ secrets.SUPABASE_KEY }} --dart-define=HUTRED_BUILD=${{ github.run_number }} --dart-define=HUTRED_CHANNEL=${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }} --build-number=${{ github.run_number }}
       # yt-dlp рядом с hutred.exe: через него играет YouTube, когда YouTube
       # ломает библиотеку. Дальше Hutred сам обновляет его раз в день.
       - name: Добавить yt-dlp
@@ -165,7 +167,7 @@ jobs:
     # не выделяет Mac, и из-за этого не должны стоять Windows и Android.
     # Без нового .ipa iPhone просто остаётся на прошлой версии.
     if: >-
-      always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+      always() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta' || startsWith(github.ref, 'refs/tags/v'))
       && needs.android.result == 'success' && needs.windows.result == 'success'
     needs: [android, ios, windows]
     runs-on: ubuntu-latest
@@ -179,8 +181,80 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      # Тестовая сборка: своя папка beta/ и beta.json. latest.json и SideStore не трогаем.
+      - name: Выложить тестовую сборку
+        if: github.ref == 'refs/heads/beta'
+        env:
+          SB_URL: ${{ secrets.SUPABASE_URL }}
+          SB_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          BUILD: ${{ github.run_number }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$SB_KEY" ] || [ -z "$SB_URL" ]; then
+            echo "Нет SUPABASE_SERVICE_KEY — пропущено"; exit 0
+          fi
+          up() {
+            curl -sSf -X POST "$SB_URL/storage/v1/object/releases/$2" \
+              -H "Authorization: Bearer $SB_KEY" -H "apikey: $SB_KEY" \
+              -H "x-upsert: true" -H "cache-control: max-age=60" \
+              -H "Content-Type: $3" --data-binary @"$1" > /dev/null
+          }
+          up Hutred-Setup.exe "beta/windows/Hutred-Setup-$BUILD.exe" application/octet-stream
+          up Hutred.apk "beta/android/Hutred-$BUILD.apk" application/vnd.android.package-archive
+          PUB="$SB_URL/storage/v1/object/public/releases"
+          python3 - <<PY
+          import json, os
+          json.dump({
+            "build": int(os.environ["BUILD"]),
+            "version": "1.4.$BUILD",
+            "channel": "beta",
+            "notes": (os.environ.get("MSG") or "").split("\n")[0],
+            "windows": "$PUB/beta/windows/Hutred-Setup-$BUILD.exe",
+            "android": "$PUB/beta/android/Hutred-$BUILD.apk",
+          }, open("beta.json", "w"), ensure_ascii=False)
+          PY
+          up beta.json beta.json application/json
+          echo "Тестовая сборка $BUILD:"
+          echo "  Windows: $PUB/beta/windows/Hutred-Setup-$BUILD.exe"
+          echo "  Android: $PUB/beta/android/Hutred-$BUILD.apk"
+          for dir in beta/windows beta/android; do
+            curl -sS -X POST "$SB_URL/storage/v1/object/list/releases" \
+              -H "Authorization: Bearer $SB_KEY" -H "apikey: $SB_KEY" \
+              -H "Content-Type: application/json" \
+              -d "{\"prefix\":\"$dir/\",\"limit\":1000}" > list.json || continue
+            python3 - "$dir" "$BUILD" > old.json <<'PY'
+          import json, re, sys
+          d, build = sys.argv[1], int(sys.argv[2])
+          try:
+              items = json.load(open("list.json"))
+          except Exception:
+              items = []
+          old = [f"{d}/{it['name']}" for it in (items if isinstance(items, list) else [])
+                 if (m := re.search(r"-(\d+)\.", it.get("name", ""))) and int(m.group(1)) < build - 1]
+          print(json.dumps({"prefixes": old}))
+          PY
+            if [ "$(cat old.json)" != '{"prefixes": []}' ]; then
+              curl -sS -X DELETE "$SB_URL/storage/v1/object/releases" \
+                -H "Authorization: Bearer $SB_KEY" -H "apikey: $SB_KEY" \
+                -H "Content-Type: application/json" -d @old.json > /dev/null || true
+            fi
+          done
+      - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/beta'
+        with:
+          tag_name: beta
+          name: Hutred — тестовая сборка
+          body: |
+            Тестовая сборка из коммита ${{ github.sha }} — не для всех.
+            Windows — Hutred-Setup.exe, Android — Hutred.apk.
+          prerelease: true
+          make_latest: false
+          files: |
+            Hutred.apk
+            Hutred-Setup.exe
       # Автообновление: кладём установщик, APK и latest.json в Supabase Storage.
       - name: Выложить обновление в Supabase
+        if: github.ref != 'refs/heads/beta'
         env:
           SB_URL: ${{ secrets.SUPABASE_URL }}
           SB_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -281,6 +355,7 @@ jobs:
             fi
           done
       - uses: softprops/action-gh-release@v2
+        if: github.ref != 'refs/heads/beta'
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Hutred — последняя сборка' }}

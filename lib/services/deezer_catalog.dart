@@ -114,6 +114,28 @@ class DeezerCatalog {
     );
   }
 
+  static Map<int, String>? _genreNames;
+
+  /// Жанры исполнителя по его альбомам (самые частые, до двух).
+  static Future<List<String>> artistGenres(String name) async {
+    final a = await findArtist(name);
+    if (a == null) return const [];
+    _genreNames ??= {
+      for (final g in _data(await _get('/genre')))
+        (g['id'] as num).toInt(): '${g['name'] ?? ''}',
+    };
+    final count = <int, int>{};
+    for (final al in _data(await _get('/artist/${a.id}/albums', {'limit': '12'}))) {
+      final id = (al['genre_id'] as num?)?.toInt() ?? -1;
+      if (id > 0) count[id] = (count[id] ?? 0) + 1;
+    }
+    final ids = count.entries.toList()..sort((x, y) => y.value.compareTo(x.value));
+    return [
+      for (final e in ids.take(2))
+        if ((_genreNames![e.key] ?? '').isNotEmpty && _genreNames![e.key] != 'All') _genreNames![e.key]!,
+    ];
+  }
+
   static Future<List<Track>> top(int artistId, {int limit = 10}) async => [
         for (final it in _data(await _get('/artist/$artistId/top', {'limit': '$limit'})))
           if ('${it['title'] ?? ''}'.isNotEmpty) _track(it),

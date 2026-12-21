@@ -29,6 +29,7 @@ import 'artist_screen.dart';
 import 'releases_screen.dart';
 import '../widgets/artwork.dart';
 import '../widgets/settings_kit.dart';
+import '../widgets/h_controls.dart';
 
 enum _Sort { recent, title, artist }
 
@@ -50,6 +51,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String _q = '';
   _Tab _tab = _Tab.tracks;
   _Dl _dl = _Dl.all;
+
+  /// Телефон, как в Spotify: по умолчанию — подборки (любимые, плейлисты,
+  /// исполнители, альбомы), а все треки — по чипу «Треки».
+  bool _phoneAll = true;
+
+  /// Телефон: подборки плиткой вместо списка.
+  bool _phoneGrid = false;
 
   /// Телефон: открыта строка поиска.
   bool _searchOpen = false;
@@ -720,8 +728,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 hint: 'Найти в медиатеке', onChanged: (v) => setState(() => _q = v.trim())),
           );
 
-    const chipTabs = [_Tab.playlists, _Tab.artists, _Tab.albums, _Tab.downloaded];
+    const chipTabs = [_Tab.tracks, _Tab.playlists, _Tab.artists, _Tab.albums, _Tab.downloaded];
     final counts = {
+      _Tab.tracks: store.tracks.length,
       _Tab.playlists: store.playlists.length + 2,
       _Tab.artists: artists.length,
       _Tab.albums: albums.length,
@@ -736,7 +745,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
           final t = chipTabs[i];
-          final on = _tab == t;
+          final on = t == _Tab.tracks ? (_tab == _Tab.tracks && !_phoneAll) : _tab == t;
           final label = _LibTabs._labels[t]!;
           return Material(
             color: on ? k.btn : k.chip,
@@ -747,7 +756,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => setState(() {
-                _tab = on ? _Tab.tracks : t;
+                if (on) {
+                  _tab = _Tab.tracks;
+                  _phoneAll = true;
+                } else {
+                  _tab = t;
+                  _phoneAll = false;
+                }
                 _sel = null;
               }),
               child: Padding(
@@ -836,7 +851,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       // заливаем цветом страницы (иначе сквозь неё видно треки), а
       // размываем, как в стеклянном стиле.
       final pageBg = Theme.of(context).scaffoldBackgroundColor;
-      final blurred = k.glass || pageBg.a < 0.9;
+      // Размытие под шапкой — только у «Стекла»: в «Моно» оно размывало
+      // живой фон и на части устройств рисовалось летающими квадратами.
+      final blurred = k.glass;
+      final solid = pageBg.a < 0.9 ? const Color(0xF2000000) : pageBg;
       return [
         PinnedHeaderSliver(
           child: blurred
@@ -848,8 +866,126 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         child: bar),
                   ),
                 )
-              : ColoredBox(color: pageBg, child: bar),
+              : ColoredBox(color: solid, child: bar),
         ),
+      ];
+    }
+
+    // ---------- Подборки, как в Spotify ----------
+    if (_tab == _Tab.tracks && _phoneAll) {
+      final q = _q.toLowerCase();
+      bool hit(String s) => q.isEmpty || s.toLowerCase().contains(q);
+      final items = <_LibItem>[
+        if (hit('Любимые треки'))
+          _LibItem(
+            art: (_) => _SquareIcon(icon: Ic.favorite, filled: true),
+            title: 'Любимые треки',
+            subtitle: 'Плейлист · ${tracksWord(favs.length)}',
+            pinned: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const PlaylistDetailScreen(playlistId: null))),
+          ),
+        if (hit('Все треки'))
+          _LibItem(
+            art: (_) => _SquareIcon(icon: Ic.library_music_outlined),
+            title: 'Все треки',
+            subtitle: 'Медиатека · ${tracksWord(store.tracks.length)}',
+            onTap: () => setState(() => _phoneAll = false),
+          ),
+        if (downloadedTracks.isNotEmpty && hit('Скачанные'))
+          _LibItem(
+            art: (_) => _SquareIcon(icon: Ic.download_outlined),
+            title: 'Скачанные',
+            subtitle: 'Без интернета · ${tracksWord(downloadedTracks.length)}',
+            onTap: () => setState(() {
+              _tab = _Tab.downloaded;
+              _phoneAll = false;
+            }),
+          ),
+        for (final p in store.playlists)
+          if (hit(p.name))
+            _LibItem(
+              art: (size) => PlaylistCollage(tracks: store.tracksOf(p), cover: p.cover, size: size),
+              title: p.name,
+              subtitle: 'Плейлист · ${tracksWord(p.trackIds.length)}',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => PlaylistDetailScreen(playlistId: p.id))),
+            ),
+        // Исполнители и альбомы, которых у тебя много, — как подписки в Spotify.
+        for (final a in artists.where((a) => a.count >= 5))
+          if (hit(a.name))
+            _LibItem(
+              art: (size) => Artwork(track: a.cover, size: size, radius: st.sharp ? 0 : size / 2),
+              title: a.name,
+              subtitle: 'Исполнитель',
+              round: true,
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => ArtistScreen(name: a.name))),
+            ),
+        for (final al in albums.where((al) => al.tracks.length >= 3))
+          if (hit(al.title) || hit(al.artist))
+            _LibItem(
+              art: (size) => Artwork(track: al.tracks.first, size: size, radius: 4),
+              title: al.title,
+              subtitle: 'Альбом · ${al.artist}',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => _TrackListScreen(
+                      title: al.title, subtitle: al.artist, tracks: al.tracks))),
+            ),
+      ];
+      final viewRow = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
+        child: Row(children: [
+          Icon(Ic.history, size: 16, color: k.text),
+          const SizedBox(width: 8),
+          Text('Недавние', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: k.text)),
+          const Spacer(),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: _phoneGrid ? 'Списком' : 'Плиткой',
+            onPressed: () => setState(() => _phoneGrid = !_phoneGrid),
+            icon: Icon(_phoneGrid ? Ic.view_list_rounded : Ic.grid_view_rounded, size: 20, color: k.text),
+          ),
+        ]),
+      );
+      return [
+        ...top(viewRow),
+        if (items.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(child: Text('Ничего не нашлось', style: TextStyle(color: HutredTheme.muted))),
+          )
+        else if (_phoneGrid)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.72,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => _LibGridTile(item: items[i]),
+                childCount: items.length,
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: items.length,
+            itemBuilder: (context, i) {
+              final it = items[i];
+              return _PhoneListRow(
+                leading: it.art(64),
+                title: it.title,
+                subtitle: it.subtitle,
+                pinned: it.pinned,
+                onTap: it.onTap,
+              );
+            },
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 120)),
       ];
     }
 
@@ -1019,34 +1155,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// Переключатель «Все скачанные / Треки / Плейлисты» во вкладке «Скачанные».
   Widget _dlSwitch(EdgeInsets pad) {
-    const labels = {_Dl.all: 'Все скачанные', _Dl.tracks: 'Треки', _Dl.playlists: 'Плейлисты'};
+    // Переключатель по ширине подписей, а не на всю строку.
     return Padding(
       padding: EdgeInsets.fromLTRB(pad.left, 0, pad.right, 10),
-      child: Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final e in labels.entries)
-          GestureDetector(
-            onTap: () => setState(() => _dl = e.key),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _dl == e.key ? Colors.white : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(HutredStyle.of(context).sharp ? 0 : 17),
-                ),
-                child: Text(e.value,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: _dl == e.key ? Colors.black : Colors.white)),
-              ),
-            ),
-          ),
-      ]),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: HSegmented<_Dl>(
+          expand: false,
+          options: const [(_Dl.all, 'Все'), (_Dl.tracks, 'Треки'), (_Dl.playlists, 'Плейлисты')],
+          value: _dl,
+          onChanged: (v) => setState(() => _dl = v),
+        ),
+      ),
     );
   }
 
@@ -1081,7 +1201,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Center(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Скачанных плейлистов пока нет. Скачать — кнопка ⬇ на странице плейлиста',
+              child: Text('Скачанных плейлистов пока нет. Скачать — кнопка «Скачать» на странице плейлиста',
                   textAlign: TextAlign.center, style: TextStyle(color: HutredTheme.muted)),
             ),
           ),
@@ -1096,7 +1216,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _openDownloaded(BuildContext context, List<Track> tracks) {
     if (tracks.isEmpty) {
-      AppActions.toast(context, 'Скачанных треков пока нет. Скачать — в меню трека или ⬇ у плейлиста');
+      AppActions.toast(context, 'Скачанных треков пока нет. Скачать — в меню трека или кнопкой «Скачать» у плейлиста');
       return;
     }
     Navigator.of(context).push(MaterialPageRoute(
@@ -1114,15 +1234,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   static List<({String name, int count, Track cover})> _groupArtists(List<Track> list) {
+    // «Вышел покурить» и «вышел покурить» — один исполнитель: склеиваем без
+    // учёта регистра, а показываем то написание, что встречается чаще.
     final by = <String, List<Track>>{};
+    final spell = <String, Map<String, int>>{};
     for (final t in list) {
       final a = t.artist.split(RegExp(r'\s*(?:,|&|\bfeat\.?|\bft\.?)\s*')).first.trim();
       if (a.isEmpty || a == Track.unknownArtist) continue;
-      by.putIfAbsent(a, () => []).add(t);
+      final key = a.toLowerCase();
+      by.putIfAbsent(key, () => []).add(t);
+      final m = spell.putIfAbsent(key, () => {});
+      m[a] = (m[a] ?? 0) + 1;
     }
+    String nameOf(String key) =>
+        (spell[key]!.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
     final out = [
       for (final e in by.entries)
-        (name: e.key, count: e.value.length, cover: e.value.firstWhere((t) => t.artworkUrl != null, orElse: () => e.value.first)),
+        (name: nameOf(e.key), count: e.value.length, cover: e.value.firstWhere((t) => t.artworkUrl != null, orElse: () => e.value.first)),
     ]..sort((a, b) => b.count.compareTo(a.count));
     return out;
   }
@@ -1675,17 +1803,17 @@ class _PhoneListRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Row(children: [
-          SizedBox.square(dimension: 56, child: leading),
-          const SizedBox(width: 12),
+          SizedBox.square(dimension: 64, child: leading),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 2),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 3),
               Row(children: [
                 if (pinned) ...[
                   Icon(Ic.push_pin, size: 12, color: k.mono ? k.text : k.accent),
@@ -1695,7 +1823,7 @@ class _PhoneListRow extends StatelessWidget {
                   child: Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: k.muted)),
+                      style: TextStyle(fontSize: 13, color: k.muted)),
                 ),
               ]),
             ]),
@@ -1766,4 +1894,54 @@ class _DownloadedTile extends StatelessWidget {
       ]),
     );
   }
+}
+
+
+/// Строка «подборки» в медиатеке на телефоне (плейлист, исполнитель, альбом).
+class _LibItem {
+  const _LibItem({
+    required this.art,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.round = false,
+    this.pinned = false,
+  });
+  final Widget Function(double size) art;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool round;
+  final bool pinned;
+}
+
+/// Подборка плиткой (режим «Плиткой»).
+class _LibGridTile extends StatelessWidget {
+  const _LibGridTile({required this.item});
+  final _LibItem item;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: item.onTap,
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            crossAxisAlignment: item.round ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            children: [
+              SizedBox.square(dimension: box.maxWidth, child: item.art(box.maxWidth)),
+              const SizedBox(height: 6),
+              Text(item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: item.round ? TextAlign.center : TextAlign.start,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(item.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: item.round ? TextAlign.center : TextAlign.start,
+                  style: const TextStyle(fontSize: 12, color: HutredTheme.muted)),
+            ],
+          ),
+        ),
+      );
 }

@@ -12,6 +12,7 @@ import '../widgets/user_avatar.dart';
 import '../icons.dart';
 import '../widgets/style_bits.dart';
 import '../../services/friends_service.dart';
+import '../widgets/h_controls.dart';
 
 /// Вход, регистрация и состояние синхронизации.
 class AccountScreen extends StatelessWidget {
@@ -204,6 +205,8 @@ class SignInFormState extends State<SignInForm> {
         ),
         const SizedBox(height: 24),
         TextField(
+          // Ровная строка: буквы не прыгают при наборе.
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
           controller: _email,
           keyboardType: TextInputType.emailAddress,
           autofillHints: _register
@@ -216,6 +219,8 @@ class SignInFormState extends State<SignInForm> {
         if (_register) ...[
           const SizedBox(height: 12),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _username,
             autofillHints: const [AutofillHints.newUsername],
             decoration: const InputDecoration(
@@ -227,6 +232,8 @@ class SignInFormState extends State<SignInForm> {
         ],
         const SizedBox(height: 12),
         TextField(
+          // Ровная строка: буквы не прыгают при наборе.
+          strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
           controller: _password,
           obscureText: true,
           autofillHints: [
@@ -430,7 +437,7 @@ class _Profile extends StatelessWidget {
           children: [
             Row(children: [
               const Expanded(child: StyleCaption('Облако')),
-              Switch(
+              HSwitch(
                 value: settings.cloudFiles,
                 onChanged: (v) {
                   settings.cloudFiles = v;
@@ -441,7 +448,7 @@ class _Profile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Свои файлы хранятся в облаке и есть на всех устройствах '
-              '(до 50 МБ на файл, всего 1 ГБ бесплатно). $cloudStatus.',
+              '(до 200 МБ на файл). $cloudStatus.',
               style: const TextStyle(color: HutredTheme.muted, height: 1.45),
             ),
             const SizedBox(height: 12),
@@ -498,7 +505,7 @@ class _Profile extends StatelessWidget {
         ],
         const SizedBox(height: 24),
         Row(children: [
-          stat('${store.tracks.length}', 'треков в медиатеке'),
+          stat('${store.tracks.length}', wide ? 'треков в медиатеке' : 'треков'),
           const SizedBox(width: 12),
           stat('${store.favorites.length}', 'любимых'),
           const SizedBox(width: 12),
@@ -559,6 +566,8 @@ Future<void> _editUsername(BuildContext context) async {
         return AlertDialog(
           title: const Text('Логин'),
           content: TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: ctrl,
             autofocus: true,
             onSubmitted: (_) => save(),
@@ -638,6 +647,8 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
         width: 360,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _p1,
             obscureText: true,
             autofocus: true,
@@ -649,6 +660,8 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
           ),
           const SizedBox(height: 12),
           TextField(
+            // Ровная строка: буквы не прыгают при наборе.
+            strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
             controller: _p2,
             obscureText: true,
             onSubmitted: (_) => _save(),

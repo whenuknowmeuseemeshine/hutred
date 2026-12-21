@@ -41,6 +41,7 @@ import 'services/substitutes.dart';
 import 'services/spotify_service.dart';
 import 'services/spotify_auth.dart';
 import 'services/track_fixes.dart';
+import 'services/genre_service.dart';
 import 'services/update_service.dart';
 import 'services/transfer_service.dart';
 import 'services/wave_service.dart';
@@ -341,6 +342,7 @@ Future<void> main(List<String> args) async {
   }
   // Автообновление (сборки из облака).
   final updates = UpdateService(settings: settings, player: player);
+  final genres = GenreService(soundcloud: soundcloud)..load();
   await updates.start();
   // Файл трека переместили — спросим, где он теперь.
   MissingFiles(navigatorKey: hutredNavigatorKey, store: store, player: player);
@@ -422,6 +424,7 @@ Future<void> main(List<String> args) async {
       ChangeNotifierProvider.value(value: offline),
       Provider.value(value: spotifyCheck),
       ChangeNotifierProvider.value(value: updates),
+      ChangeNotifierProvider.value(value: genres),
       Provider(create: (_) => AiSyncService()),
       Provider(create: (_) => LyricsService(youtube: youtube, genius: genius)),
     ],

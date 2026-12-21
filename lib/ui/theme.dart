@@ -61,13 +61,22 @@ class HutredStyle extends ThemeExtension<HutredStyle> {
       );
 
   /// Мелкая подпись над разделом: у «Резкого» — моноширинная, как в макете.
-  TextStyle caption({Color? color, double size = 12}) => TextStyle(
-        fontFamily: sharp ? 'JetBrainsMono' : font,
-        fontSize: sharp ? size - 0.5 : size,
-        fontWeight: sharp ? FontWeight.w500 : FontWeight.w700,
-        letterSpacing: sharp ? 0.6 : 1.2,
-        color: color,
-      );
+  /// У остальных — обычный жирный подзаголовок, без капса и разрядки.
+  TextStyle caption({Color? color, double size = 12}) => sharp
+      ? TextStyle(
+          fontFamily: 'JetBrainsMono',
+          fontSize: size - 0.5,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.6,
+          color: color,
+        )
+      : TextStyle(
+          fontFamily: font,
+          fontSize: size + 3,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+          color: color == null ? null : Color.lerp(color, const Color(0xFFF5F5F5), 0.6),
+        );
 
   /// Форма кнопок: капсула или прямоугольник.
   OutlinedBorder get buttonShape => sharp
@@ -110,6 +119,11 @@ class HutredTheme {
     ).copyWith(
       primary: accent,
       onPrimary: onAccent(accent),
+      // Аватары-буквы и прочие «контейнеры» — серые, без бирюзы от seed-цвета.
+      primaryContainer: const Color(0xFF2E2E2E),
+      onPrimaryContainer: const Color(0xFFE0E0E0),
+      tertiaryContainer: const Color(0xFF2E2E2E),
+      onTertiaryContainer: const Color(0xFFE0E0E0),
       secondaryContainer: Color.alphaBlend(accent.withValues(alpha: 0.22), bg.raised),
       onSecondaryContainer: text,
       surface: bg.surface,
@@ -209,6 +223,8 @@ class HutredTheme {
         contentTextStyle: const TextStyle(fontSize: 14.5, height: 1.45, color: Color(0xFFCFCFCF)),
         actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        // Окна не растягиваются на всю ширину большого экрана.
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 520),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: const Color(0xFF181818),
@@ -275,11 +291,15 @@ class HutredTheme {
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
       ),
+      // Второстепенная кнопка — серая «таблетка» без обводки, как в Spotify.
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: style.buttonShape,
           foregroundColor: text,
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+          backgroundColor: style.sharp ? null : const Color(0xFF2A2A2A),
+          side: style.sharp ? BorderSide(color: Colors.white.withValues(alpha: 0.3)) : BorderSide.none,
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
