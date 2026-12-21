@@ -10,10 +10,13 @@ import '../../services/library_store.dart';
 import '../../services/settings_store.dart';
 import '../../services/offline_service.dart';
 import '../../services/player_service.dart';
+import '../../services/genre_service.dart';
 import '../../services/playlist_sync.dart';
 import '../actions.dart';
 import '../theme.dart';
 import '../widgets/artwork.dart';
+import '../widgets/cover_color.dart';
+import '../widgets/smooth_menu.dart';
 import '../widgets/filter_field.dart';
 import '../widgets/controls.dart' show ShuffleIcon;
 import '../widgets/track_tile.dart';
@@ -169,8 +172,14 @@ class PlaylistDetailScreen extends StatefulWidget {
   State<PlaylistDetailScreen> createState() => _PlaylistDetailScreenState();
 }
 
+enum _PSort { custom, title, artist, recent }
+
 class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   String _q = '';
+
+  /// Выбранный жанр-чип (null — все треки).
+  String? _genre;
+  _PSort _sort = _PSort.custom;
   // Поле поиска переезжает по дереву, когда список фильтруется: без ключа
   // оно пересоздавалось и съедало первую букву вместе с фокусом.
   final _searchKey = GlobalKey();
@@ -336,7 +345,24 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     }
     final all = playlist == null ? store.favorites : store.tracksOf(playlist);
     // Поиск внутри плейлиста. Пока ищем — перетаскивать нельзя.
-    final tracks = _q.isEmpty ? all : all.where((t) => trackMatches(t, _q)).toList();
+    final genres = context.watch<GenreService>();
+    var tracks = _q.isEmpty ? all : all.where((t) => trackMatches(t, _q)).toList();
+    if (_genre != null) tracks = tracks.where((t) => genres.of(t).contains(_genre)).toList();
+    if (_sort != _PSort.custom) {
+      tracks = [...tracks];
+      switch (_sort) {
+        case _PSort.title:
+          tracks.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        case _PSort.artist:
+          tracks.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+        case _PSort.recent:
+          tracks.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+        case _PSort.custom:
+          break;
+      }
+    }
+    final filtered = _q.isNotEmpty || _genre != null || _sort != _PSort.custom;
+    final genreList = genres.top(all);
     final name = playlist?.name ?? 'Любимые треки';
     final wide = MediaQuery.sizeOf(context).width >= 600;
     final style = HutredStyle.of(context);
@@ -663,6 +689,190 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       );
     }
 
+    // Жанры плейлиста чипами, как в Spotify: нажал — остались треки этого жанра.
+    Widget genreChips(EdgeInsets pad) => SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: pad,
+            itemCount: genreList.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final g = genreList[i];
+              final on = _genre == g;
+              return GestureDetector(
+                onTap: () => setState(() => _genre = on ? null : g),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: on ? HutredTheme.text : const Color(0xFF2A2A2A),
+                      borderRadius: BorderRadius.circular(style.sharp ? 0 : 18),
+                    ),
+                    child: Text(g,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: on ? Colors.black : HutredTheme.text)),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+
+    Future<void> pickSort() async {
+      final v = await showHSheet<_PSort>(context, items: [
+        HMenuItem(_PSort.custom, Ic.reorder, playlist == null ? 'Сначала новые' : 'Свой порядок'),
+        const HMenuItem(_PSort.title, Ic.sort_by_alpha, 'По названию'),
+        const HMenuItem(_PSort.artist, Ic.person_outline, 'По исполнителю'),
+        const HMenuItem(_PSort.recent, Ic.schedule, 'Недавно добавленные'),
+      ]);
+      if (v != null && mounted) setState(() => _sort = v);
+    }
+
+    // Ещё действия плейлиста (на телефоне — в «⋯», как в Spotify).
+    Future<void> moreActions() async {
+      if (playlist == null) return;
+      final v = await showHSheet<String>(context,
+          header: HSheetHeader(
+            art: PlaylistCollage(tracks: all, cover: playlist.cover, size: 52),
+            title: playlist.name,
+            subtitle: tracksWord(all.length),
+          ),
+          items: [
+            const HMenuItem('share', Ic.ios_share, 'Поделиться ссылкой'),
+            if (!playlist.isFollowed) const HMenuItem('edit', Ic.edit_outlined, 'Изменить: название, описание, обложка'),
+            if (!playlist.isFollowed)
+              HMenuItem('sync', playlist.isLinked ? Ic.cloud_sync_outlined : Ic.link,
+                  playlist.isLinked ? 'Обновляется из ${playlist.sourceName}' : 'Обновлять из Spotify'),
+            if (playlist.isFollowed) const HMenuItem('unfollow', Ic.remove_circle_outline, 'Убрать из моих плейлистов'),
+          ]);
+      if (!mounted || v == null) return;
+      switch (v) {
+        case 'share':
+          _share(context, playlist, all);
+        case 'edit':
+          _edit(context, playlist);
+        case 'sync':
+          _sourceDialog(context, playlist);
+        case 'unfollow':
+          final ok = await AppActions.confirm(context,
+              title: 'Убрать плейлист?',
+              body: '«${playlist.name}» пропадёт из твоих плейлистов.',
+              action: 'Убрать');
+          if (ok && context.mounted) {
+            Navigator.of(context).pop();
+            store.deletePlaylist(playlist.id);
+          }
+      }
+    }
+
+    // ---------- Телефон (Моно/Резкий): шапка как в Spotify ----------
+    Widget phoneHeader(Color c) {
+      final fill = Colors.white.withValues(alpha: 0.16);
+      final r = BorderRadius.circular(style.sharp ? 0 : 6);
+      return Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [c, c.withValues(alpha: 0.45), Colors.transparent],
+            stops: const [0, 0.6, 1],
+          ),
+        ),
+        padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 8, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // Круглая «назад».
+          GestureDetector(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              child: Icon(Ic.arrow_back_ios_new_rounded, size: 20, color: Colors.white),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(
+              child: Container(
+                height: 40,
+                decoration: BoxDecoration(color: fill, borderRadius: r),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(children: [
+                  Icon(Ic.search, size: 20, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: _searchKey,
+                      strutStyle: const StrutStyle(forceStrutHeight: true, height: 1.3),
+                      onChanged: (v) => setState(() => _q = v.trim()),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        hintText: playlist == null ? 'Поиск по любимым трекам' : 'Поиск в плейлисте',
+                        hintStyle: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: pickSort,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: fill, borderRadius: r),
+                child: const Text('Сортировка',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 28),
+          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: style.display(30)),
+          const SizedBox(height: 4),
+          Text(
+            playlist == null || playlist.owner == null
+                ? tracksWord(all.length)
+                : '$owner · ${tracksWord(all.length)}',
+            style: const TextStyle(fontSize: 14, color: Color(0xFFBDBDBD)),
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            download,
+            if (playlist != null)
+              IconButton(
+                tooltip: 'Ещё',
+                onPressed: moreActions,
+                icon: Icon(Ic.more_horiz, size: 26, color: const Color(0xFFBDBDBD)),
+              ),
+            const Spacer(),
+            IconButton(
+              tooltip: shuffleBtn.tooltip,
+              onPressed: shuffleBtn.onPressed,
+              icon: ShuffleIcon(
+                  on: mine && player.shuffle, smart: mine && player.smartShuffle, size: 28),
+            ),
+            const SizedBox(width: 10),
+            playButton,
+          ]),
+        ]),
+      );
+    }
+
     // Шапка таблицы (# · название · альбом · время) — на компьютере в Моно/Резком.
     final columns = wide && !style.glass && tracks.isNotEmpty
         ? Padding(
@@ -708,7 +918,16 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                 ],
               ),
             ),
-      child: Column(children: [header, actions, columns]),
+      child: Column(children: [
+        header,
+        actions,
+        if (genreList.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: genreChips(EdgeInsets.symmetric(horizontal: wide ? 32 : 20)),
+          ),
+        columns,
+      ]),
     );
 
     // Плейлист связан с оригиналом: треки, добавленные вручную, помечаем —
@@ -721,7 +940,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     Widget tile(int i) => TrackTile(
           key: ValueKey(tracks[i].id),
           track: tracks[i],
-          number: i + 1,
+          number: wide ? i + 1 : null,
           trailingAction: ownTrack(tracks[i])
               ? Tooltip(
                   message: 'Добавлен вами — при обновлении из оригинала останется',
@@ -753,21 +972,63 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       ),
     );
 
+    final spotifyPhone = !wide && !style.glass;
+    final Widget top0 = !spotifyPhone
+        ? headerAll
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            playlist == null
+                ? phoneHeader(const Color(0xFF4553D6))
+                : Builder(builder: (context) {
+                    final withArt = all.where((t) => t.artworkUrl != null);
+                    if (withArt.isEmpty) return phoneHeader(const Color(0xFF3A3A3A));
+                    return CoverColorBuilder(
+                      track: withArt.first,
+                      builder: (context, c) {
+                        final h = HSLColor.fromColor(c);
+                        return phoneHeader(h
+                            .withLightness(h.lightness.clamp(0.22, 0.42).toDouble())
+                            .toColor());
+                      },
+                    );
+                  }),
+            if (genreList.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              genreChips(const EdgeInsets.symmetric(horizontal: 16)),
+              const SizedBox(height: 12),
+            ],
+            if (playlist == null || !playlist.isFollowed)
+              InkWell(
+                onTap: () => AppActions.showAddSheet(context),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: Row(children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      color: const Color(0xFF2A2A2A),
+                      child: Icon(Ic.add, size: 30, color: const Color(0xFFBDBDBD)),
+                    ),
+                    const SizedBox(width: 16),
+                    const Text('Добавить треки', style: TextStyle(fontSize: 16)),
+                  ]),
+                ),
+              ),
+          ]);
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: AppBar(backgroundColor: Colors.transparent),
-      body: playlist == null || playlist.isFollowed || tracks.isEmpty || _q.isNotEmpty
+      appBar: spotifyPhone ? null : AppBar(backgroundColor: Colors.transparent),
+      body: playlist == null || playlist.isFollowed || tracks.isEmpty || filtered
           ? ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
-                headerAll,
+                top0,
                 if (all.isEmpty) empty,
                 for (var i = 0; i < tracks.length; i++) tile(i),
               ],
             )
           : ReorderableListView.builder(
               padding: const EdgeInsets.only(bottom: 96),
-              header: headerAll,
+              header: top0,
               itemCount: tracks.length,
               onReorder: (o, n) => store.reorderPlaylist(playlist.id, o, n),
               itemBuilder: (_, i) => tile(i),

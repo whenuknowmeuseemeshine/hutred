@@ -371,6 +371,18 @@ class Ic {
         _ => LucideIcons.layoutGrid,
       };
 
+  static IconData get reorder => switch (style) {
+        'glass' => Icons.reorder_rounded,
+        'sharp' => Icons.reorder_sharp,
+        _ => LucideIcons.listOrdered,
+      };
+
+  static IconData get arrow_back_ios_new_rounded => switch (style) {
+        'glass' => Icons.arrow_back_ios_new_rounded,
+        'sharp' => Icons.arrow_back_ios_new_sharp,
+        _ => LucideIcons.chevronLeft,
+      };
+
   static IconData get history => switch (style) {
         'glass' => Icons.history_rounded,
         'sharp' => Icons.history_sharp,

@@ -184,8 +184,9 @@ class _LivePainter extends CustomPainter {
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
         colors: [
-          Colors.white.withValues(alpha: phone ? 0.16 : 0.11),
-          Colors.white.withValues(alpha: phone ? 0.06 : 0.04),
+          // Тише, как в макете: фон, а не яркие полосы за списком.
+          Colors.white.withValues(alpha: phone ? 0.10 : 0.07),
+          Colors.white.withValues(alpha: phone ? 0.035 : 0.022),
           Colors.white.withValues(alpha: 0),
         ],
         stops: const [0, 0.55, 1],

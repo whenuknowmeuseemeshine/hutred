@@ -230,9 +230,11 @@ class TrackTile extends StatelessWidget {
         opacity: hidden ? 0.4 : 1,
         child: custom(hovered) ?? ListTile(
       onTap: isCurrent ? player.playCurrent : onTap,
+      // Телефон, как в Spotify: крупная обложка, без длительности.
+      minVerticalPadding: desktop ? null : 6,
       leading: Stack(
         children: [
-          Artwork(track: track, size: 48, radius: 4),
+          Artwork(track: track, size: desktop ? 48 : 56, radius: 4),
           if (isCurrent)
             Positioned.fill(
               child: DecoratedBox(
@@ -256,21 +258,24 @@ class TrackTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontWeight: FontWeight.w600,
+          fontSize: desktop ? null : 16,
           color: isCurrent ? scheme.primary : null,
         ),
       ),
       subtitle: Row(
         children: [
-          if (track.favorite && !desktop) ...[
+          if (track.favorite && !desktop && !inFavorites) ...[
             Icon(Ic.favorite, size: 13, color: scheme.primary),
             const SizedBox(width: 4),
           ],
           _DownloadMark(track: track),
-          Icon(sourceIcon(track.source), size: 13, color: HutredTheme.muted),
-          const SizedBox(width: 4),
+          if (desktop) ...[
+            Icon(sourceIcon(track.source), size: 13, color: HutredTheme.muted),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: Text(
-              track.shownAlbum.isEmpty
+              track.shownAlbum.isEmpty || !desktop
                   ? track.artist
                   : '${track.artist} · ${track.shownAlbum}',
               maxLines: 1,
@@ -293,7 +298,7 @@ class TrackTile extends StatelessWidget {
               ),
             const SizedBox(width: 8),
           ],
-          if (track.duration != null)
+          if (track.duration != null && desktop)
             Text(
               formatDuration(track.duration),
               style: const TextStyle(
@@ -602,7 +607,7 @@ class TrackMenuButton extends StatelessWidget {
     return Builder(
       builder: (btn) => IconButton(
         tooltip: 'Действия',
-        icon: Icon(Ic.more_vert),
+        icon: Icon(HutredStyle.of(btn).mono ? Ic.more_horiz : Ic.more_vert),
         onPressed: () => openTrackMenu(btn, track,
             anchor: btn,
             onRemoveFromPlaylist: onRemoveFromPlaylist,
