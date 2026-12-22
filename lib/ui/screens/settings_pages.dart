@@ -2259,6 +2259,8 @@ class _AdminPageState extends State<_AdminPage> {
   @override
   Widget build(BuildContext context) {
     final acc = context.watch<AccountService>();
+    // Как бы сюда ни попали: не админ — страница пустая.
+    if (!acc.isAdmin) return const SizedBox.shrink();
     final s = context.watch<SettingsStore>();
     final jam = context.watch<JamService>();
     final latest = context.watch<UpdateService>().latestBuild ?? UpdateService.build;

@@ -533,7 +533,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Без поиска — аккаунт и список групп; при поиске — найденные пункты.
   /// Разделы, которые видит только админ: сеть и обход блокировок у обычных
   /// пользователей работают сами, по настройкам админа.
-  static const _adminOnly = {'Сеть', 'YouTube'};
+  static const _adminOnly = {'Админ', 'Сеть', 'YouTube'};
 
   List<Widget> _hideAdminOnly(List<Widget> all, bool admin) {
     if (admin) return all;
@@ -772,7 +772,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _twoPane(BuildContext context) {
     final st = HutredStyle.of(context);
     final accent = Theme.of(context).colorScheme.primary;
-    final all = _items(context);
+    // Админские разделы — только админу (и в группах, и в поиске).
+    final all = _hideAdminOnly(_items(context), context.watch<AccountService>().isAdmin);
     final sections = _sections(all);
     final groups = [for (final g in _groups) if (g.$4.any(sections.containsKey)) g];
     final sel = _group.clamp(0, groups.length - 1);
