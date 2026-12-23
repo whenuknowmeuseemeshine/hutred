@@ -16,6 +16,9 @@ import 'youtube_source.dart';
 class Substitutes {
   Substitutes({required this.soundcloud, required this.youtube});
 
+  /// Кто не ответил при последнем поиске («YouTube», «SoundCloud»).
+  final Set<String> failed = {};
+
   final SoundcloudSource soundcloud;
   final YoutubeSource youtube;
 
@@ -29,7 +32,7 @@ class Substitutes {
     unicode: true,
   );
 
-  static String _norm(String s) => s
+  static String _norm(String s) => MetaClean.unstyle(s)
       .toLowerCase()
       .replaceAll('ё', 'е')
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
@@ -76,7 +79,9 @@ class Substitutes {
   }
 
   /// Оценка кандидата или null, если это явно не тот трек.
-  static double? score(Track original, Track c) {
+  /// [loose] — выбирает сам пользователь: терпим другую длину (вступление
+  /// в клипе) и лишние слова.
+  static double? score(Track original, Track c, {bool loose = false}) {
     final title = _titleKey(original.title);
     final cTitleRaw = c.title;
     final cTitle = _titleKey(cTitleRaw);
@@ -105,11 +110,11 @@ class Substitutes {
     final timed = a != null && b != null && a > 0 && b > 0;
     // Лишние слова в названии («official audio») терпим, только если
     // длительность подтверждает, что это тот же трек.
-    if (extra > (timed ? 2 : 0)) return null;
+    if (extra > (loose ? 4 : timed ? 2 : 0)) return null;
     var sc = 2.0 - extra * 0.3;
     if (timed) {
       final diff = (a - b).abs();
-      if (diff > 10000) return null;
+      if (diff > (loose ? 45000 : 10000)) return null;
       sc += 1 - diff / 10000;
     }
     return sc;
@@ -127,17 +132,21 @@ class Substitutes {
 
   /// До [limit] подмен, лучшие первыми. Исходник сюда не попадает.
   Future<List<Track>> find(Track original,
-      {required bool youtubeAllowed, int limit = 3}) async {
+      {required bool youtubeAllowed, int limit = 3, bool loose = false}) async {
+    failed.clear();
     final query = '${_mainArtist(original.artist)} ${MetaClean.clean(original.title)}'.trim();
     if (query.isEmpty) return const [];
-    Future<List<Track>> safe(Future<List<Track>> f) =>
+    Future<List<Track>> safe(String from, Future<List<Track>> f) =>
         f.timeout(const Duration(seconds: 10)).catchError((Object e) {
-          debugPrint('[Подмена] $e');
+          debugPrint('[Подмена] $from: $e');
+          failed.add(from);
           return <Track>[];
         });
     final results = await Future.wait([
-      safe(soundcloud.search(query, limit: 10)),
-      if (youtubeAllowed) safe(youtube.search(query)),
+      safe('SoundCloud', soundcloud.search(query, limit: loose ? 30 : 10)),
+      if (youtubeAllowed) safe('YouTube', youtube.search(query)),
+      // Чистый звук с альбома: в обычной выдаче его часто вытесняют клипы.
+      if (youtubeAllowed && loose) safe('YouTube', youtube.search('$query official audio')),
     ]);
     final seen = <String>{'${original.source.name}:${original.uri}'};
     final scored = <(Track, double)>[];
@@ -145,7 +154,7 @@ class Substitutes {
       for (final c in list) {
         if (c.uri.isEmpty || !seen.add('${c.source.name}:${c.uri}')) continue;
         if (c.source != TrackSource.soundcloud && c.source != TrackSource.youtube) continue;
-        final s = score(original, c);
+        final s = score(original, c, loose: loose);
         if (s == null) continue;
         scored.add((c, s + _officialBonus(original, c)));
       }
