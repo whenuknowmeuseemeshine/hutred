@@ -165,6 +165,8 @@ class PlaybackSources {
     return [
       for (final (source, uri) in ordered)
         if ((source, uri) == primary ||
+            // Выбранное руками играет, даже если автоподбор с YouTube выключен.
+            (source, uri) == pinned ||
             (source != TrackSource.youtube || youtubeAllowed))
           (source, uri) == primary
               ? track

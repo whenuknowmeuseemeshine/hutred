@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../models/track.dart';
 import '../services/offline_service.dart';
 import '../services/player_service.dart';
-import '../services/settings_store.dart';
 import '../services/soundcloud_source.dart';
 import '../services/substitutes.dart';
 import '../services/youtube_source.dart';
@@ -29,9 +28,9 @@ Future<void> pickOtherVersion(BuildContext context, Track track) async {
     soundcloud: context.read<SoundcloudSource>(),
     youtube: context.read<YoutubeSource>(),
   );
-  final youtubeAllowed = context.read<SettingsStore>().youtubeAuto;
   AppActions.toast(context, 'Ищу другие версии «${track.title}»…');
-  final found = await search.find(track, youtubeAllowed: youtubeAllowed, limit: 8);
+  // Ищем и на YouTube, даже если автоподбор оттуда выключен: выбор за человеком.
+  final found = await search.find(track, youtubeAllowed: true, limit: 10, loose: true);
   if (!context.mounted) return;
   bool isNow(Track t) => t.source == now.source && t.uri == now.uri;
   final options = [
@@ -40,7 +39,11 @@ Future<void> pickOtherVersion(BuildContext context, Track track) async {
     ...found.where((t) => !isNow(t)),
   ];
   if (options.isEmpty) {
-    AppActions.toast(context, 'Других версий не нашлось');
+    AppActions.toast(
+        context,
+        search.failed.isEmpty
+            ? 'Других версий не нашлось'
+            : '${search.failed.join(' и ')} не отвечает — попробуй ещё раз');
     return;
   }
   final choice = await showDialog<Track>(

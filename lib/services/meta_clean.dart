@@ -24,7 +24,12 @@ class MetaClean {
       .replaceAll(RegExp(r'\s{2,}'), ' ')
       .trim();
 
-  static String norm(String s) => s
+  /// «$uicideboy$» → «suicideboys», «A$AP» → «ASAP»: доллар рядом с буквой —
+  /// это «s». Иначе такие исполнители не совпадали сами с собой.
+  static String unstyle(String s) => s.replaceAllMapped(
+      RegExp(r'\$(?=\p{L})|(?<=\p{L})\$', unicode: true), (_) => 's');
+
+  static String norm(String s) => unstyle(s)
       .toLowerCase()
       .replaceAll('ё', 'е')
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'meta_clean.dart';
 import 'package:http/http.dart' as http;
 
 /// Найденная на Genius песня.
@@ -207,7 +208,7 @@ class GeniusService {
 
   // ---------- Сравнение строк ----------
 
-  static String _norm(String s) => s
+  static String _norm(String s) => MetaClean.unstyle(s)
       .toLowerCase()
       .replaceAll('ё', 'е')
       .replaceAll(RegExp(r'\(.*?\)|\[.*?\]'), ' ')

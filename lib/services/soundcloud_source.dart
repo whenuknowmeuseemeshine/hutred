@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/remote.dart';
 import '../models/track.dart';
+import 'meta_clean.dart';
 import 'substitutes.dart';
 import 'youtube_source.dart';
 import 'yt_dlp.dart';
@@ -732,7 +733,7 @@ class SoundcloudSource {
     );
   }
 
-  static String _norm(String s) => _ruLetters(s)
+  static String _norm(String s) => _ruLetters(MetaClean.unstyle(s))
       .toLowerCase()
       .replaceAll('ё', 'е')
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
