@@ -143,6 +143,12 @@ class PlaybackSources {
     _save();
   }
 
+  /// Версия, которую пользователь выбрал сам (или сам трек, если не выбирал).
+  Track pinnedFor(Track track) {
+    final p = _pinned[_key(track)];
+    return p == null ? track : track.copyWith(source: p.$1, uri: p.$2);
+  }
+
   List<Track> candidates(Track track, {required bool youtubeAllowed}) {
     final key = _key(track);
     final primary = _identity(track);

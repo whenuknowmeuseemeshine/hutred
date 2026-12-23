@@ -21,9 +21,9 @@ class Substitutes {
 
   /// Пометки других версий трека.
   // Границы слова — через буквы Юникода: обычный \b не видит кириллицу.
-  static final _versionWords = RegExp(
+  static final versionWords = RegExp(
     r'(?<![\p{L}\p{N}])(remix|rmx|live|cover|sped\s*up|slowed|nightcore|instrumental|'
-    r'karaoke|acoustic|8d|bass\s*boost(?:ed)?|reverb|edit|mashup|минус|караоке|ремикс|'
+    r'karaoke|acoustic|8d|distort(?:ed|ion)|ear\s*rape|earrape|hardstyle|phonk|перегруз\p{L}*|bass\s*boost(?:ed)?|reverb|edit|mashup|минус|караоке|ремикс|'
     r'кавер|акустик\p{L}*|ускоренн\p{L}*|замедленн\p{L}*)(?![\p{L}\p{N}])',
     caseSensitive: false,
     unicode: true,
@@ -82,7 +82,7 @@ class Substitutes {
     final cTitle = _titleKey(cTitleRaw);
     if (title.isEmpty || cTitle.isEmpty) return null;
     // Другая версия трека — не подменяем (если сам трек не такая версия).
-    if (!_versionWords.hasMatch(original.title) && _versionWords.hasMatch(cTitleRaw)) {
+    if (!versionWords.hasMatch(original.title) && versionWords.hasMatch(cTitleRaw)) {
       return null;
     }
     final artist = _mainArtist(original.artist);
@@ -115,8 +115,19 @@ class Substitutes {
     return sc;
   }
 
-  /// До трёх подмен, лучшие первыми. Исходник сюда не попадает.
-  Future<List<Track>> find(Track original, {required bool youtubeAllowed}) async {
+  /// Залито самим исполнителем (знаем только для SoundCloud).
+  static bool isOfficial(Track original, Track c) => switch (c.source) {
+        TrackSource.soundcloud =>
+          SoundcloudSource.isOfficial(c.uri, original.artist),
+        _ => false,
+      };
+
+  static double _officialBonus(Track original, Track c) =>
+      isOfficial(original, c) ? 0.8 : 0;
+
+  /// До [limit] подмен, лучшие первыми. Исходник сюда не попадает.
+  Future<List<Track>> find(Track original,
+      {required bool youtubeAllowed, int limit = 3}) async {
     final query = '${_mainArtist(original.artist)} ${MetaClean.clean(original.title)}'.trim();
     if (query.isEmpty) return const [];
     Future<List<Track>> safe(Future<List<Track>> f) =>
@@ -135,10 +146,11 @@ class Substitutes {
         if (c.uri.isEmpty || !seen.add('${c.source.name}:${c.uri}')) continue;
         if (c.source != TrackSource.soundcloud && c.source != TrackSource.youtube) continue;
         final s = score(original, c);
-        if (s != null) scored.add((c, s));
+        if (s == null) continue;
+        scored.add((c, s + _officialBonus(original, c)));
       }
     }
     scored.sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final (t, _) in scored.take(3)) t];
+    return [for (final (t, _) in scored.take(limit)) t];
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -12,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/remote.dart';
 import '../models/track.dart';
+import 'substitutes.dart';
 import 'youtube_source.dart';
 import 'yt_dlp.dart';
 
@@ -306,16 +308,34 @@ class SoundcloudSource {
         }
         final score = _similar(title, t.title) * 2 +
             (hasArtist ? _similar(artist, '${t.artist} ${t.title}') : 1);
-        if (score < 2.2) continue;
+        // «Slowed», «distorted» и подобное — только если просили именно их.
+        final other = !Substitutes.versionWords.hasMatch(title) &&
+            Substitutes.versionWords.hasMatch(t.title);
+        final sure = score - (other ? 0.5 : 0);
+        if (sure < 2.2) continue;
         final prev = scored[t.uri];
-        if (prev == null || prev.$1 < score) scored[t.uri] = (score, t);
+        if (prev == null || prev.$1 < sure) scored[t.uri] = (sure, t);
       }
       // Нашли уверенное совпадение — дальше не ищем.
       if (scored.values.any((e) => e.$1 >= 2.8)) break;
     }
     // Ни один запрос не прошёл — это не «трека нет», а нет связи.
     if (answered == 0 && failure != null) throw failure;
-    final list = scored.values.toList()..sort((a, b) => b.$1.compareTo(a.$1));
+    // Одинаково похожие: сначала залитое самим исполнителем, потом то, что
+    // точнее по длине и больше слушают, — чужие перезаливы часто испорчены.
+    double rank((double, Track) e) {
+      final t = e.$2;
+      var r = e.$1;
+      if (isOfficial(t.uri, artist)) r += 0.4;
+      if (durationMs != null && t.durationMs != null) {
+        r += 0.3 * (1 - (durationMs - t.durationMs!).abs() / 20000);
+      }
+      final plays = stats[t.uri]?.plays ?? 0;
+      if (plays > 0) r += 0.03 * math.min(math.log(plays) / math.ln10, 7.0);
+      return r;
+    }
+
+    final list = scored.values.toList()..sort((a, b) => rank(b).compareTo(rank(a)));
     return [for (final e in list) e.$2];
   }
 
@@ -642,6 +662,23 @@ class SoundcloudSource {
   /// Прослушивания, лайки и подписчики автора по id трека (-1 — неизвестно).
   static final Map<String, ({int plays, int likes, int followers})> stats = {};
 
+  /// Кто залил трек: id трека → имя страницы.
+  static final Map<String, String> _uploaders = {};
+
+  static String _compact(String s) => _norm(s).replaceAll(' ', '');
+
+  /// Трек залит на страницу самого исполнителя, а не перезалит кем-то.
+  static bool isOfficial(String trackId, String artist) {
+    final by = _uploaders[trackId];
+    if (by == null || artist.isEmpty || artist == Track.unknownArtist) return false;
+    final main = artist
+        .split(RegExp(r'\s*(?:,|&|;|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*', caseSensitive: false))
+        .first;
+    final want = _compact(main), have = _compact(by);
+    return want.isNotEmpty &&
+        (have == want || have == '${want}official' || have == '${want}music');
+  }
+
   Track? _toTrack(Map j) {
     final id = j['id'];
     final title = j['title'] as String?;
@@ -680,6 +717,8 @@ class SoundcloudSource {
       followers: (user['followers_count'] as num?)?.toInt() ?? -1,
     );
     if (stats.length > 5000) stats.remove(stats.keys.first);
+    _uploaders['$id'] = uploader;
+    if (_uploaders.length > 5000) _uploaders.remove(_uploaders.keys.first);
     return Track(
       id: Track.newId(),
       title: split.title,

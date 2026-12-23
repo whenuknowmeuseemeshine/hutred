@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../other_version.dart';
 import 'smooth_menu.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -363,6 +364,9 @@ List<HMenuItem<String>> trackMenuItems(BuildContext context, Track track,
       item('edit', Ic.edit_outlined, 'Изменить сведения'),
       item('refresh', Ic.refresh_rounded, 'Обновить трек'),
     ],
+    if (const {TrackSource.soundcloud, TrackSource.youtube, TrackSource.spotify}
+        .contains(track.source))
+      item('version', Ic.swap_horiz_rounded, 'Другая версия'),
     if (inLibrary && acc.signedIn)
       HMenuItem.sub(Ic.more_horiz, 'Ещё', [
         HMenuItem('hide', t.hiddenFromFriends ? Ic.visibility : Ic.visibility_off_outlined,
@@ -513,6 +517,8 @@ Future<void> runTrackAction(BuildContext context, Track track, String action,
         AppActions.toast(
             context, found != null ? 'Обложка и сведения из $found' : 'Ничего нового не нашлось');
       }
+    case 'version':
+      await pickOtherVersion(context, t);
     case 'cover':
       AppActions.toast(context, 'Ищу обложку…');
       final from = await context.read<CoverService>().fetchFor(t, manual: true);
