@@ -508,7 +508,15 @@ class TransferService extends ChangeNotifier {
       final audiusMatch = safe(_matchAudius, core: false);
       final Track? found = !yt
           ? await soundcloudMatch ?? await audiusMatch
-          : await _matchWithFallback([soundcloudMatch, audiusMatch, safe(_matchYoutube)]);
+          // Залитое самим исполнителем — сразу. Чужой перезалив с SoundCloud
+          // (бывает испорчен) берём, только если на YouTube не нашлось.
+          : await _matchWithFallback([
+              soundcloudMatch.then((t) =>
+                  t != null && SoundcloudSource.isOfficial(t.uri, item.artist) ? t : null),
+              safe(_matchYoutube),
+              soundcloudMatch,
+              audiusMatch,
+            ]);
       lastSearchUnreachable = found == null && tried > 0 && failed == tried;
       return found;
     }

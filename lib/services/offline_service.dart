@@ -41,6 +41,9 @@ class OfflineService extends ChangeNotifier {
   /// Где играть трек из Spotify (находит его на SoundCloud/YouTube).
   Future<Track?> Function(Track track)? resolveSpotify;
 
+  /// Версия, которую пользователь выбрал в «Другая версия».
+  Track Function(Track track)? preferred;
+
   /// Свой файл, которого нет на устройстве, — копия из облака.
   Future<String?> Function(Track track)? cloudFile;
 
@@ -244,10 +247,10 @@ class OfflineService extends ChangeNotifier {
         _queue.remove(k);
         final t = _findByKey(k);
         if (t == null) continue;
-        var src = t;
-        if (t.source == TrackSource.spotify) {
+        var src = preferred?.call(t) ?? t;
+        if (src.source == TrackSource.spotify) {
           try {
-            src = await resolveSpotify?.call(t).timeout(const Duration(seconds: 40)) ?? t;
+            src = await resolveSpotify?.call(src).timeout(const Duration(seconds: 40)) ?? t;
           } catch (_) {}
         }
         final kind = switch (src.source) {
@@ -547,7 +550,7 @@ class OfflineService extends ChangeNotifier {
     _discardActive = false;
     notifyListeners();
     try {
-      final audio = await _fetchAudio(t);
+      final audio = await _fetchAudio(preferred?.call(t) ?? t);
       if (_discardActive) return;
       if (audio == null) throw Exception('звук недоступен');
       final ext = audio.path.contains('.') ? audio.path.split('.').last : 'm4a';

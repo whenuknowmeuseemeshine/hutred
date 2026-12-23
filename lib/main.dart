@@ -282,6 +282,7 @@ Future<void> main(List<String> args) async {
   final offline = OfflineService(store: store, youtube: youtube, soundcloud: soundcloud)
     ..resolveSpotify = transfer.resolveSpotify
     ..cloudFile = account.cloudFileFor;
+  offline.preferred = (t) => player.playbackSources?.pinnedFor(t) ?? t;
   offline.wifiOnly = () => settings.wifiOnly;
   await offline.load();
   // Качество звука и лимит кэша — из настроек, меняются на лету.
