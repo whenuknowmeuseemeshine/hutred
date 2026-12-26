@@ -12,8 +12,6 @@ import '../../services/library_store.dart';
 import '../../services/lyrics_service.dart';
 import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
-import '../../services/soundcloud_source.dart';
-import '../../services/youtube_source.dart';
 import '../actions.dart';
 import '../spotify_check.dart';
 import '../icons.dart';
@@ -299,20 +297,6 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   // ---------- ИИ ----------
 
-  Future<File?> _audioFile(Track t) async {
-    switch (t.source) {
-      case TrackSource.local:
-        return File(t.uri);
-      case TrackSource.youtube:
-        return context.read<YoutubeSource>().cachedAudio(t.uri);
-      case TrackSource.soundcloud:
-        return context.read<SoundcloudSource>().cachedAudio(t.uri);
-      case TrackSource.url:
-      case TrackSource.spotify:
-        return null;
-    }
-  }
-
   /// ИИ слушает трек и расставляет строкам тайминги.
   /// Если текста нет совсем — делает его из распознанных слов.
   Future<void> _aiSync() async {
@@ -334,9 +318,10 @@ class _LyricsPanelState extends State<LyricsPanel> {
       _error = null;
     });
     try {
-      final file = await _audioFile(track);
+      // Тот же звук, что играет: файл с ПК могли удалить, а трек живёт в облаке.
+      final file = await context.read<PlayerService>().audioFile(track);
       if (file == null) {
-        throw Exception('ИИ работает только с файлами, YouTube и SoundCloud');
+        throw Exception('Звук этого трека нельзя отдать ИИ (радио или слишком большой файл)');
       }
 
       // 1. Опорный текст с таймингами (NetEase, LRCLIB, субтитры YouTube).
