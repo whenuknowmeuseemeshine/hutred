@@ -1047,6 +1047,39 @@ class PlayerService extends ChangeNotifier {
     if (source != null) playbackSources?.opened(track, source);
   }
 
+  /// Файл с тем же звуком, что играет у пользователя (нужен ИИ): скачанный,
+  /// свой с диска, копия из облака или найденный онлайн — порядок тот же,
+  /// что при воспроизведении. Раз трек играет, найдётся и файл.
+  Future<File?> audioFile(Track t) async {
+    final opened = current?.id == t.id ? _playingSource : null;
+    final audio = await _sourceForInner(
+      t,
+      candidate: opened ?? _candidates(t).first,
+      skipOffline: false,
+      completeYoutube: true,
+      onOnline: (_) {},
+      token: _loadToken,
+    );
+    if (audio is! UriAudioSource) return null;
+    final uri = audio.uri;
+    if (uri.scheme == 'file') return File(uri.toFilePath());
+    if (uri.scheme != 'https' && uri.scheme != 'http') return null;
+    // Прямая ссылка (Audius): скачиваем во временный файл. Радио бесконечное —
+    // у него нет длины, его не берём; больше 25 МБ ИИ не примет.
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final res = await (await client.getUrl(uri)).close().timeout(const Duration(seconds: 30));
+      if (res.statusCode != 200 || res.contentLength <= 0 || res.contentLength > 25 * 1024 * 1024) {
+        return null;
+      }
+      final file = File('${Directory.systemTemp.path}${Platform.pathSeparator}hutred_ai.mp3');
+      await res.pipe(file.openWrite()).timeout(const Duration(minutes: 2));
+      return file;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<_PlaybackSource> _sourceFor(
     Track track, {
     required Track candidate,
