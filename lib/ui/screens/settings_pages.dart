@@ -1497,6 +1497,7 @@ class _NetPage extends StatelessWidget {
 
     return SkGap(gap: 20, children: [
       if (XrayVpn.supported) const SkCard(child: _VpnTile()),
+      const _SourcesCard(),
       SkCols(children: [noVpn, const _HostCheckCard()]),
     ]);
   }
@@ -1553,6 +1554,72 @@ class _DpiStrategiesState extends State<_DpiStrategies> {
   }
 }
 
+/// Где искать музыку: порядок стрелками, выключение — переключателем.
+class _SourcesCard extends StatelessWidget {
+  const _SourcesCard();
+
+  static const _subs = {
+    'spotify': 'Перенос: название и обложка',
+    'soundcloud': 'Поиск, перенос, включение',
+    'youtube': 'Перенос и включение. Для всех',
+    'mp3party': 'Поиск и перенос',
+    'audius': 'Поиск, перенос, включение',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<SettingsStore>();
+    final k = Sk.of(context);
+    final order = s.sourceOrder;
+
+    Widget arrow(String id, int by, bool enabled) => Semantics(
+          button: true,
+          enabled: enabled,
+          label: by < 0 ? 'Выше' : 'Ниже',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? () => s.moveSource(id, by) : null,
+            child: SizedBox(
+              width: 30,
+              height: 36,
+              child: Icon(by < 0 ? Ic.expand_less : Ic.expand_more,
+                  size: 20, color: enabled ? k.text : k.off),
+            ),
+          ),
+        );
+
+    return SkCard(
+      child: SkGap(gap: 8, children: [
+        const SkHead(
+          title: 'Где искать музыку',
+          sub: 'Сверху — где искать сначала. Выключенный источник не участвует '
+              'в поиске и переносе. «Моя волна» всегда берёт похожее с SoundCloud',
+        ),
+        for (final (i, id) in order.indexed)
+          SkRow(
+            title: SettingsStore.sourceNames[id]!,
+            sub: _subs[id],
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              arrow(id, -1, i > 0),
+              arrow(id, 1, i < order.length - 1),
+              const SizedBox(width: 6),
+              SkToggle(
+                value: s.sourceOn(id),
+                onChanged: (v) {
+                  s.setSourceOn(id, v);
+                  // YouTube админ включает сразу всем пользователям.
+                  if (id == 'youtube') {
+                    unawaited(context.read<AccountService>().shareAdminKeys());
+                  }
+                },
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
 /// «Проверка связи» прямо на странице: какие сайты отвечают и как быстро.
 class _HostCheckCard extends StatefulWidget {
   const _HostCheckCard();
@@ -1571,6 +1638,8 @@ class _HostCheckCardState extends State<_HostCheckCard> {
     // свои ключи или через сервер Hutred (сайт open.spotify.com не нужен).
     ('spotify', ''),
     ('lrclib.net', 'https://lrclib.net/'),
+    // Мало открыть сайт: пускает ли он в поиск и отдаёт ли сами файлы.
+    ('mp3party.net', ''),
   ];
 
   /// null — проверяется; -1 — нет связи; иначе мс.
@@ -1602,6 +1671,18 @@ class _HostCheckCardState extends State<_HostCheckCard> {
           await sp
               .searchTracks(id: settings.spotifyId, secret: settings.spotifySecret, query: 'test')
               .timeout(const Duration(seconds: 15));
+        } else if (h.$1 == 'mp3party.net') {
+          final source = Mp3PartySource();
+          try {
+            final found = await source.search('queen', limit: 1);
+            if (found.isEmpty) throw Exception('поиск открылся, но треков на странице нет');
+            v = sw.elapsedMilliseconds;
+            if (!await Mp3PartySource.hasAudio(found.first.uri)) {
+              throw Exception('поиск работает, но сам файл сайт не отдал');
+            }
+          } finally {
+            source.dispose();
+          }
         } else {
           await http.get(Uri.parse(h.$2)).timeout(const Duration(seconds: 8));
         }
@@ -1656,7 +1737,7 @@ class _HostCheckCardState extends State<_HostCheckCard> {
               Text(
                   switch (_ms[h.$1]) {
                     null => '…',
-                    -1 => 'нет связи',
+                    -1 => h.$1 == 'mp3party.net' ? 'не работает' : 'нет связи',
                     final int v when v > 1500 => 'медленно',
                     final int v => '$v мс',
                   },
@@ -1668,19 +1749,6 @@ class _HostCheckCardState extends State<_HostCheckCard> {
           Text('${e.key}: ${e.value.length > 160 ? '${e.value.substring(0, 160)}…' : e.value}',
               style: TextStyle(fontSize: 12, color: k.bad)),
         const SizedBox(height: 4),
-        SkRow(
-          title: 'Брать треки с YouTube',
-          sub: s.youtubeAuto
-              ? 'В поиске и когда трека нет на SoundCloud. Грузятся дольше'
-              : 'Выключено: только SoundCloud — быстрее. Треки с YouTube из медиатеки играют',
-          trailing: SkToggle(
-              value: s.youtubeAuto,
-              onChanged: (v) {
-                s.youtubeAuto = v;
-                // Админ: выбор сразу уходит всем пользователям.
-                unawaited(context.read<AccountService>().shareAdminKeys());
-              }),
-        ),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(

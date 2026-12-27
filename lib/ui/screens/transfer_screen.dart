@@ -79,6 +79,13 @@ class _TransferScreenState extends State<TransferScreen> {
     await _start(fileName: f.name);
   }
 
+  /// Включённые источники для «Искать сначала на»: порядок задаётся
+  /// в настройках, а выбор здесь ставит источник первым.
+  static List<(String, String)> _firstOptions(SettingsStore s) => [
+        for (final e in SettingsStore.sourceNames.entries)
+          if (e.key != 'audius' && s.sourceOn(e.key)) (e.key, e.value),
+      ];
+
   Future<void> _pickFolder() async {
     final dir = await FilePicker.platform.getDirectoryPath();
     if (dir == null || !mounted) return;
@@ -264,14 +271,8 @@ class _TransferScreenState extends State<TransferScreen> {
           ),
       ];
 
-      final hasSp = context.watch<SettingsStore>().hasSpotifyKeys;
-      final firstOpts = <(String, String)>[
-        if (hasSp) ('spotify', 'Spotify'),
-        ('soundcloud', 'SoundCloud'),
-        ('youtube', 'YouTube'),
-        ('mp3party', 'mp3party'),
-      ];
-      final firstVal = firstOpts.any((o) => o.$1 == t.searchFirst) ? t.searchFirst : 'soundcloud';
+      final firstOpts = _firstOptions(context.watch<SettingsStore>());
+      final firstVal = t.searchFirst;
 
       body = [
         Text(
@@ -312,11 +313,14 @@ class _TransferScreenState extends State<TransferScreen> {
         // Подпись над выбором: четыре варианта в одну строку с ней не влезают.
         Text('Искать сначала на', style: TextStyle(fontSize: 13, color: k.muted)),
         const SizedBox(height: 8),
-        SkSeg<String>(
-          options: firstOpts,
-          value: firstVal,
-          onChanged: t.setSearchFirst,
-        ),
+        if (firstOpts.isEmpty)
+          Text('Все источники выключены в настройках', style: TextStyle(fontSize: 13, color: k.bad))
+        else
+          SkSeg<String>(
+            options: firstOpts,
+            value: firstVal,
+            onChanged: t.setSearchFirst,
+          ),
         if (t.localTracks.isNotEmpty) ...[
           const SizedBox(height: 16),
           card(Row(children: [
@@ -458,7 +462,7 @@ class _TransferScreenState extends State<TransferScreen> {
           expand: true,
           onTap: t.stage == TransferStage.ready && t.selectedCount > 0 ? _save : null,
         ),
-        if (notFound.isNotEmpty && !busy)
+        if (notFound.isNotEmpty && !busy && context.read<SettingsStore>().youtubeAuto)
           TextButton(
             onPressed: () {
               for (final i in notFound) {
@@ -680,18 +684,10 @@ class _TransferScreenState extends State<TransferScreen> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           const Text('Искать сначала на  ', style: TextStyle(color: HutredTheme.muted, fontSize: 13)),
-          for (final (key, label) in [
-            if (context.watch<SettingsStore>().hasSpotifyKeys) ('spotify', 'Spotify'),
-            ('soundcloud', 'SoundCloud'),
-            ('youtube', 'YouTube'),
-            ('mp3party', 'mp3party'),
-          ])
+          for (final (key, label) in _firstOptions(context.watch<SettingsStore>()))
             StyleChip(
               label: label,
-              selected: t.searchFirst == key ||
-                  (key == 'soundcloud' &&
-                      t.searchFirst == 'spotify' &&
-                      !context.read<SettingsStore>().hasSpotifyKeys),
+              selected: t.searchFirst == key,
               onTap: () => t.setSearchFirst(key),
             ),
         ],
@@ -803,7 +799,7 @@ class _TransferScreenState extends State<TransferScreen> {
               _input.clear();
             },
           ),
-          if (notFound.isNotEmpty && !busy) ...[
+          if (notFound.isNotEmpty && !busy && context.read<SettingsStore>().youtubeAuto) ...[
             const SizedBox(height: 10),
             StyleButton(
               label: 'Искать ненайденные на YouTube (${notFound.length})',
@@ -930,9 +926,12 @@ class _ItemTile extends StatelessWidget {
               itemBuilder: (_) => [
                 if (context.read<SettingsStore>().hasSpotifyKeys)
                   const PopupMenuItem(value: 'spotify', child: Text('Искать в Spotify')),
-                const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
-                const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
-                const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
+                if (context.read<SettingsStore>().sourceOn('soundcloud'))
+                  const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
+                if (context.read<SettingsStore>().sourceOn('youtube'))
+                  const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
+                if (context.read<SettingsStore>().sourceOn('mp3party'))
+                  const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
               ],
             ),
           Checkbox(
@@ -1018,9 +1017,12 @@ class _PhoneItem extends StatelessWidget {
             itemBuilder: (_) => [
               if (context.read<SettingsStore>().hasSpotifyKeys)
                 const PopupMenuItem(value: 'spotify', child: Text('Искать в Spotify')),
-              const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
-              const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
-              const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
+              if (context.read<SettingsStore>().sourceOn('soundcloud'))
+                const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
+              if (context.read<SettingsStore>().sourceOn('youtube'))
+                const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
+              if (context.read<SettingsStore>().sourceOn('mp3party'))
+                const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
             ],
             child: missing
                 ? IgnorePointer(child: SkButton('Найти', height: 30, onTap: () {}))

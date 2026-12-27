@@ -379,7 +379,9 @@ Future<void> main(List<String> args) async {
   final substitutes = Substitutes(soundcloud: soundcloud, youtube: youtube);
   final substitutePrompt = SubstitutePrompt(navigatorKey: hutredNavigatorKey, player: player);
   player.findSubstitutes =
-      (t) => substitutes.find(t, youtubeAllowed: settings.youtubeAuto);
+      (t) => substitutes.find(t,
+          youtubeAllowed: settings.youtubeAuto,
+          soundcloudAllowed: settings.sourceOn('soundcloud'));
   player.onSubstitutesFound = (t, options) => unawaited(substitutePrompt.offer(t, options));
   player.autoplayAllowed = () => settings.autoplayRecs;
   // Новые релизы исполнителей: Deezer иногда отстаёт — добираем из Spotify.

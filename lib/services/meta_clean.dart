@@ -24,6 +24,39 @@ class MetaClean {
       .replaceAll(RegExp(r'\s{2,}'), ' ')
       .trim();
 
+  /// Хвосты сайтов-качалок в именах файлов: «[audiovk.com]», «(www.site.ru)».
+  static final _siteTag = RegExp(
+    r'[\[(]?\s*(?:(?:https?://)?(?:www\.)?[a-z0-9-]+\.(?:com|net|ru|org|su|fm|cc|biz|info)\b'
+    r'|\b(?:audiovk|vkmusic|muzofond|zaycev|hitmo|mp3party|muzmo)\s+(?:com|net|ru|su|me|fm|org)\b)'
+    r'\s*[\])]?',
+    caseSensitive: false,
+  );
+
+  /// Имя файла → запрос: без адреса сайта и с пробелами вместо «+» и «_».
+  /// «(slowed)», «(remix)» остаются: это другая версия трека, а не мусор.
+  static String query(String s) {
+    final t = s
+        .replaceAll(_siteTag, ' ')
+        .replaceAll('_', ' ')
+        .replaceAll(RegExp(r'(?<=[\p{L}\p{N}])\+(?=[\p{L}\p{N}])', unicode: true), ' ')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+    return t.isEmpty ? s.trim() : t;
+  }
+
+  /// Как искать трек, у которого есть только имя файла. Исполнитель неизвестен,
+  /// а в названии тире («AQUAKEY-Такая разная любовь») — сначала делим по нему.
+  static List<({String artist, String title})> queries(String artist, String title) {
+    final a = query(artist), t = query(title);
+    if (a.isNotEmpty) return [(artist: a, title: t)];
+    final m = RegExp(r'^(.+?)\s+[-–—]\s+(.+)$').firstMatch(t) ??
+        RegExp(r'^([^-–—]{2,})[-–—]([^-–—]{2,})$').firstMatch(t);
+    return [
+      if (m != null) (artist: m[1]!.trim(), title: m[2]!.trim()),
+      (artist: '', title: t),
+    ];
+  }
+
   /// «$uicideboy$» → «suicideboys», «A$AP» → «ASAP»: доллар рядом с буквой —
   /// это «s». Иначе такие исполнители не совпадали сами с собой.
   static String unstyle(String s) => s.replaceAllMapped(

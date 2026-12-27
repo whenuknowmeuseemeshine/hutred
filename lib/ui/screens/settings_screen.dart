@@ -13,6 +13,7 @@ import '../../services/account_service.dart';
 import '../../services/jam_service.dart';
 import '../../models/track.dart';
 import '../../services/library_store.dart';
+import '../../services/mp3party_source.dart';
 import 'playlists_screen.dart' show PlaylistCollage;
 import '../../services/offline_service.dart';
 import '../../services/settings_store.dart';

@@ -67,6 +67,8 @@ class SettingsStore extends ChangeNotifier {
   bool _youtubeLyrics = true;
   /// Брать треки с YouTube автоматически (поиск, волна, «где играть»). По умолчанию — нет: долго грузятся.
   bool _youtubeAuto = false;
+  List<String> _sourceOrder = sourceNames.keys.toList();
+  final Set<String> _sourcesOff = {};
   int _noticeSeen = 0;
   bool _monoLive = true;
   bool _widgetCover = true;
@@ -789,6 +791,16 @@ class SettingsStore extends ChangeNotifier {
       if (cb != null) _customBg = Color(cb);
       _youtubeLyrics = j['youtubeLyrics'] as bool? ?? true;
       _youtubeAuto = j['youtubeAuto'] as bool? ?? false;
+      final saved = (j['sourceOrder'] as List? ?? const []).whereType<String>();
+      _sourceOrder = {
+        ...saved.where(sourceNames.containsKey),
+        ...sourceNames.keys,
+      }.toList();
+      _sourcesOff
+        ..clear()
+        ..addAll((j['sourcesOff'] as List? ?? const [])
+            .whereType<String>()
+            .where(sourceNames.containsKey));
       _noticeSeen = (j['noticeSeen'] as num?)?.toInt() ?? 0;
       _monoLive = j['monoLive'] as bool? ?? true;
       _widgetCover = j['widgetCover'] as bool? ?? true;
@@ -908,6 +920,8 @@ class SettingsStore extends ChangeNotifier {
         'customBg': _customBg.toARGB32(),
         'youtubeLyrics': _youtubeLyrics,
         'youtubeAuto': _youtubeAuto,
+        'sourceOrder': _sourceOrder,
+        'sourcesOff': _sourcesOff.toList(),
         'noticeSeen': _noticeSeen,
         'monoLive': _monoLive,
         'widgetCover': _widgetCover,
@@ -994,6 +1008,60 @@ class SettingsStore extends ChangeNotifier {
 
   set youtubeAuto(bool v) {
     _youtubeAuto = v;
+    _save();
+  }
+
+  // ---------- Где искать музыку ----------
+
+  /// Источники и их порядок по умолчанию.
+  static const sourceNames = {
+    'spotify': 'Spotify',
+    'soundcloud': 'SoundCloud',
+    'youtube': 'YouTube',
+    'mp3party': 'mp3party',
+    'audius': 'Audius',
+  };
+
+  /// Порядок, который выбрал пользователь (вместе с выключенными).
+  /// Spotify без ключей не работает — его не показываем.
+  List<String> get sourceOrder => [
+        for (final id in _sourceOrder)
+          if (id != 'spotify' || hasSpotifyKeys) id,
+      ];
+
+  /// Источник включён? YouTube — та же настройка, что и раньше (youtubeAuto).
+  bool sourceOn(String id) => switch (id) {
+        'youtube' => youtubeAuto,
+        'spotify' => hasSpotifyKeys && !_sourcesOff.contains(id),
+        _ => !_sourcesOff.contains(id),
+      };
+
+  /// Включённые источники по порядку.
+  List<String> get activeSources => sourceOrder.where(sourceOn).toList();
+
+  void setSourceOn(String id, bool on) {
+    if (id == 'youtube') {
+      youtubeAuto = on;
+      return;
+    }
+    on ? _sourcesOff.remove(id) : _sourcesOff.add(id);
+    _save();
+  }
+
+  /// Подвинуть источник на строку выше (-1) или ниже (1).
+  void moveSource(String id, int by) {
+    final shown = sourceOrder;
+    final to = shown.indexOf(id) + by;
+    if (!shown.contains(id) || to < 0 || to >= shown.length) return;
+    final a = _sourceOrder.indexOf(id), b = _sourceOrder.indexOf(shown[to]);
+    _sourceOrder[a] = shown[to];
+    _sourceOrder[b] = id;
+    _save();
+  }
+
+  void putSourceFirst(String id) {
+    if (!_sourceOrder.remove(id)) return;
+    _sourceOrder.insert(0, id);
     _save();
   }
 

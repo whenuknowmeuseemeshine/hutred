@@ -110,11 +110,9 @@ class TransferService extends ChangeNotifier {
   final List<TransferItem> items = [];
   int _token = 0;
 
-  /// Сначала искать на YouTube (иначе на SoundCloud).
-  /// Где искать в первую очередь: 'spotify', 'soundcloud',
-  /// 'youtube' или 'mp3party' (только в переносе, не при воспроизведении).
+  /// Где искать в первую очередь — первый включённый источник из настроек.
   /// Spotify даёт точные сведения и обложку, звук потом берётся с SC/YouTube.
-  late String searchFirst = settings.hasSpotifyKeys ? 'spotify' : 'soundcloud';
+  String get searchFirst => settings.activeSources.firstOrNull ?? '';
 
   int get doneCount => items.where((i) => i.done).length;
   int get foundCount => items.where((i) => i.found != null).length;
@@ -126,7 +124,7 @@ class TransferService extends ChangeNotifier {
   }
 
   void setSearchFirst(String v) {
-    searchFirst = v;
+    settings.putSourceFirst(v);
     notifyListeners();
   }
 
@@ -224,6 +222,7 @@ class TransferService extends ChangeNotifier {
     final token = ++_token;
     items.clear();
     error = null;
+    notice = null;
     if (list.isEmpty) {
       error = 'Не нашёл ни одного трека';
       stage = TransferStage.idle;
@@ -465,6 +464,7 @@ class TransferService extends ChangeNotifier {
 
   Future<void> _matchAll(int token) async {
     var next = 0;
+    _silent.clear();
     Future<void> worker() async {
       while (token == _token) {
         final i = next++;
@@ -482,6 +482,12 @@ class TransferService extends ChangeNotifier {
     }
 
     await Future.wait([for (var i = 0; i < 3; i++) worker()]);
+    if (token != _token || _silent.isEmpty || items.every((i) => i.found != null)) return;
+    final names = _silent.map((id) => SettingsStore.sourceNames[id]).join(', ');
+    notice = [
+      if (notice case final String n) n,
+      'Не ответили: $names. Из-за этого часть треков могла не найтись — попробуй ещё раз.',
+    ].join(' ');
   }
 
   /// [playable] — нужен трек, который реально играет (SoundCloud/YouTube),
@@ -490,58 +496,87 @@ class TransferService extends ChangeNotifier {
   bool lastSearchUnreachable = false;
 
   Future<Track?> _match(TransferItem item, {bool playable = false}) async {
-    lastSearchUnreachable = false;
-    // YouTube — только если включён в настройках (там треки грузятся долго)
-    // или его явно выбрали первым в переносе.
-    final yt = settings.youtubeAuto;
-    if (playable && searchFirst != 'youtube') {
-      // Считаем, сколько основных источников (SoundCloud, YouTube) упало с
-      // ошибкой: если все — пишем «нет связи», а не «не нашёл».
-      var tried = 0, failed = 0;
-      Future<Track?> safe(Future<Track?> Function(TransferItem) find, {bool core = true}) async {
-        if (core) tried++;
-        try {
-          return await find(item).timeout(const Duration(seconds: 25));
-        } catch (e) {
-          if (core) failed++;
-          debugPrint('[Поиск] ${item.artist} — ${item.title}: $e');
-          return null;
-        }
-      }
-
-      final soundcloudMatch = safe(_matchSoundcloud);
-      final audiusMatch = safe(_matchAudius, core: false);
-      final Track? found = !yt
-          ? await soundcloudMatch ?? await audiusMatch
-          // Залитое самим исполнителем — сразу. Чужой перезалив с SoundCloud
-          // (бывает испорчен) берём, только если на YouTube не нашлось.
-          : await _matchWithFallback([
-              soundcloudMatch.then((t) =>
-                  t != null && SoundcloudSource.isOfficial(t.uri, item.artist) ? t : null),
-              safe(_matchYoutube),
-              soundcloudMatch,
-              audiusMatch,
-            ]);
-      lastSearchUnreachable = found == null && tried > 0 && failed == tried;
-      return found;
-    }
-    final order = switch (searchFirst) {
-      'spotify' when !playable => [_matchSpotify, _matchSoundcloud, if (yt) _matchYoutube],
-      'mp3party' when !playable => [_matchMp3party, _matchSoundcloud, if (yt) _matchYoutube],
-      'youtube' when !playable || yt => [_matchYoutube, _matchSoundcloud],
-      _ => [_matchSoundcloud, if (yt) _matchYoutube],
-    };
-    for (final f in order) {
-      try {
-        final t = await f(item).timeout(const Duration(seconds: 25));
-        if (t != null) return t;
-      } catch (_) {}
+    // Имя файла чистим от «[audiovk.com]» и делим по тире, если надо.
+    for (final q in MetaClean.queries(item.artist, item.title)) {
+      final clean = TransferItem(q.artist, q.title, durationMs: item.durationMs);
+      final found = playable ? await _matchPlayable(clean) : await _matchInOrder(clean);
+      if (found != null || lastSearchUnreachable) return found;
     }
     return null;
   }
 
+  /// Источники, которые не ответили за этот перенос: «не нашёл» из-за них
+  /// может быть неправдой, об этом пишем в конце.
+  final Set<String> _silent = {};
+
+  /// Перенос: источники по порядку из настроек, выключенные пропускаем.
+  Future<Track?> _matchInOrder(TransferItem item) async {
+    lastSearchUnreachable = false;
+    for (final id in settings.activeSources) {
+      final find = switch (id) {
+        'spotify' => _matchSpotify,
+        'soundcloud' => _matchSoundcloud,
+        'youtube' => _matchYoutube,
+        'mp3party' => _matchMp3party,
+        _ => _matchAudius,
+      };
+      try {
+        final t = await find(item).timeout(const Duration(seconds: 25));
+        if (t != null) return t;
+      } catch (e) {
+        _silent.add(id);
+        debugPrint('[Перенос] $id, ${item.label}: $e');
+      }
+    }
+    return null;
+  }
+
+  /// Для воспроизведения: только то, что играет сразу. mp3party сюда не входит.
+  Future<Track?> _matchPlayable(TransferItem item) async {
+    lastSearchUnreachable = false;
+    final active = settings.activeSources;
+    final yt = active.contains('youtube'), sc = active.contains('soundcloud');
+    // Считаем, сколько основных источников (SoundCloud, YouTube) упало с
+    // ошибкой: если все — пишем «нет связи», а не «не нашёл».
+    var tried = 0, failed = 0;
+    Future<Track?> safe(Future<Track?> Function(TransferItem) find, {bool core = true}) async {
+      if (core) tried++;
+      try {
+        return await find(item).timeout(const Duration(seconds: 25));
+      } catch (e) {
+        if (core) failed++;
+        debugPrint('[Поиск] ${item.artist} — ${item.title}: $e');
+        return null;
+      }
+    }
+
+    final none = Future<Track?>.value();
+    final soundcloudMatch = sc ? safe(_matchSoundcloud) : none;
+    final audiusMatch = active.contains('audius') ? safe(_matchAudius, core: false) : none;
+    final Track? found;
+    if (!yt) {
+      found = await soundcloudMatch ?? await audiusMatch;
+    } else {
+      final youtubeMatch = safe(_matchYoutube);
+      final youtubeFirst = !sc || active.indexOf('youtube') < active.indexOf('soundcloud');
+      // Залитое самим исполнителем — сразу. Чужой перезалив с SoundCloud
+      // (бывает испорчен) берём, только если на YouTube не нашлось.
+      found = await _matchWithFallback([
+        if (youtubeFirst) youtubeMatch,
+        soundcloudMatch.then((t) =>
+            t != null && SoundcloudSource.isOfficial(t.uri, item.artist) ? t : null),
+        if (!youtubeFirst) youtubeMatch,
+        soundcloudMatch,
+        audiusMatch,
+      ], wait: Duration(milliseconds: youtubeFirst ? 6000 : 1500));
+    }
+    lastSearchUnreachable = found == null && tried > 0 && failed == tried;
+    return found;
+  }
+
   /// Даём более приоритетным источникам фору после первого совпадения.
-  Future<Track?> _matchWithFallback(List<Future<Track?>> searches) {
+  Future<Track?> _matchWithFallback(List<Future<Track?>> searches,
+      {Duration wait = const Duration(milliseconds: 1500)}) {
     final result = Completer<Track?>();
     final pending = {for (var index = 0; index < searches.length; index++) index};
     var bestPriority = searches.length;
@@ -566,7 +601,7 @@ class TransferService extends ChangeNotifier {
         if (pending.every((priority) => priority > bestPriority)) {
           complete();
         } else if (best != null) {
-          grace ??= Timer(const Duration(milliseconds: 1500), complete);
+          grace ??= Timer(wait, complete);
         }
       }));
     }
@@ -761,12 +796,17 @@ class TransferService extends ChangeNotifier {
     item.done = false;
     notifyListeners();
     try {
-      item.found = await switch (where) {
-        'spotify' => _matchSpotify(item),
-        'youtube' => _matchYoutube(item),
-        'mp3party' => _matchMp3party(item),
-        _ => _matchSoundcloud(item),
-      };
+      item.found = null;
+      for (final q in MetaClean.queries(item.artist, item.title)) {
+        final clean = TransferItem(q.artist, q.title, durationMs: item.durationMs);
+        item.found = await switch (where) {
+          'spotify' => _matchSpotify(clean),
+          'youtube' => _matchYoutube(clean),
+          'mp3party' => _matchMp3party(clean),
+          _ => _matchSoundcloud(clean),
+        };
+        if (item.found != null) break;
+      }
     } catch (_) {
       item.found = null;
     }

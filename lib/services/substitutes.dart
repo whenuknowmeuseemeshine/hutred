@@ -132,7 +132,8 @@ class Substitutes {
 
   /// До [limit] подмен, лучшие первыми. Исходник сюда не попадает.
   Future<List<Track>> find(Track original,
-      {required bool youtubeAllowed, int limit = 3, bool loose = false}) async {
+      {required bool youtubeAllowed,
+      bool soundcloudAllowed = true, int limit = 3, bool loose = false}) async {
     failed.clear();
     final query = '${_mainArtist(original.artist)} ${MetaClean.clean(original.title)}'.trim();
     if (query.isEmpty) return const [];
@@ -143,7 +144,7 @@ class Substitutes {
           return <Track>[];
         });
     final results = await Future.wait([
-      safe('SoundCloud', soundcloud.search(query, limit: loose ? 30 : 10)),
+      if (soundcloudAllowed) safe('SoundCloud', soundcloud.search(query, limit: loose ? 30 : 10)),
       if (youtubeAllowed) safe('YouTube', youtube.search(query)),
       // Чистый звук с альбома: в обычной выдаче его часто вытесняют клипы.
       if (youtubeAllowed && loose) safe('YouTube', youtube.search('$query official audio')),

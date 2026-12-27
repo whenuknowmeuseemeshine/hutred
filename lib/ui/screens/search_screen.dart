@@ -56,11 +56,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   bool _libraryOnly = false;
 
-  List<String> get _onlineKeys => _libraryOnly
-      ? const []
-      : _mode == _Mode.tracks
-          ? const ['soundcloud', 'audius', 'mp3party']
-          : const ['soundcloud'];
+  /// Где искать: порядок и выключенные источники — из настроек.
+  List<String> get _onlineKeys {
+    if (_libraryOnly) return const [];
+    final known = _mode == _Mode.tracks
+        ? const {'soundcloud', 'audius', 'mp3party'}
+        : const {'soundcloud'};
+    return context.read<SettingsStore>().activeSources.where(known.contains).toList();
+  }
 
   static const _labels = {
     'library': 'Медиатека',
@@ -640,7 +643,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ])),
       if (rows.isEmpty && busy)
         status(const Center(child: CircularProgressIndicator())),
-      if (rows.isEmpty && !busy && (_libraryOnly || results.isNotEmpty))
+      if (rows.isEmpty && !busy && (_libraryOnly || results.isNotEmpty || _onlineKeys.isEmpty))
         status(const Text('Ничего не нашлось')),
       for (final (key, result) in results)
         if (result.error case final String error)
