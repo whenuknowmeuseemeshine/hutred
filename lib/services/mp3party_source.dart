@@ -32,6 +32,63 @@ class Mp3PartySource {
   static final _attr = RegExp(r'''([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
   static final _time = RegExp(r'^(?:(\d+):)?(\d{1,2}):(\d{2})$');
 
+  /// Трек с mp3party? (по ссылке на звук)
+  static bool isMp3Party(Track t) => t.source == TrackSource.url && _isSiteUrl(t.uri);
+
+  /// Сайт не пускает (VPN в другой стране) или не отдаёт файлы — перенос
+  /// несколько минут его не спрашивает, а сразу ищет в других местах.
+  static DateTime? _pausedUntil;
+  static int _deadFiles = 0;
+  static bool get paused => _pausedUntil?.isAfter(DateTime.now()) ?? false;
+  static void _pause() => _pausedUntil = DateTime.now().add(const Duration(minutes: 5));
+
+  /// Очередь переноса: не чаще запроса в полторы секунды.
+  static Future<void> _turn = Future.value();
+
+  /// Поиск для переноса: по очереди и с перерывом, если сайт не отвечает.
+  Future<List<Track>> searchQueued(String query) async {
+    if (paused) return const [];
+    await (_turn = _turn.then(
+        (_) => Future<void>.delayed(const Duration(milliseconds: 1500))));
+    if (paused) return const [];
+    return search(query);
+  }
+
+  /// Для переноса: файл есть? Три раза подряд нет — раздача у сайта лежит.
+  Future<bool> checkFile(Track t) async {
+    final ok = await hasAudio(t.uri, client: _http);
+    _deadFiles = ok ? 0 : _deadFiles + 1;
+    if (_deadFiles >= 3) {
+      _deadFiles = 0;
+      _pause();
+    }
+    return ok;
+  }
+
+  /// По ссылке правда звук? Вместо файла сайт иногда присылает текст
+  /// «failed to get file info» с кодом 200 и типом audio/mpeg.
+  static Future<bool> hasAudio(String uri, {http.Client? client}) async {
+    final c = client ?? http.Client();
+    try {
+      final res = await c
+          .send(http.Request('GET', Uri.parse(uri))..headers.addAll(_headers))
+          .timeout(const Duration(seconds: 10));
+      // Берём только первый кусок: на нём загрузка и обрывается.
+      final head = await res.stream
+          .firstWhere((part) => part.isNotEmpty)
+          .timeout(const Duration(seconds: 10));
+      return res.statusCode == 200 && looksLikeAudio(head);
+    } catch (_) {
+      return false;
+    } finally {
+      if (client == null) c.close();
+    }
+  }
+
+  /// В начале звукового файла есть двоичные байты, в тексте и HTML — нет.
+  static bool looksLikeAudio(List<int> head) =>
+      head.take(16).any((b) => b < 9 || b > 126);
+
   Future<List<Track>> search(String query, {int limit = 30}) async {
     final q = query.trim();
     if (q.isEmpty) return const [];
@@ -44,6 +101,7 @@ class Mp3PartySource {
       throw SourceException(explainError(e, null));
     }
     if (res.statusCode != 200) {
+      if (const [403, 429, 451].contains(res.statusCode)) _pause();
       throw SourceException(explainError(null, res.statusCode));
     }
     return parse(utf8.decode(res.bodyBytes, allowMalformed: true))

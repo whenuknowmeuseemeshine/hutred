@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/track.dart';
 import 'audius_source.dart';
+import 'mp3party_source.dart';
 import 'genius_service.dart';
 import 'import_service.dart';
 import 'library_store.dart';
@@ -55,7 +56,9 @@ class TransferService extends ChangeNotifier {
     required this.soundcloud,
     required this.spotify,
     AudiusSource? audius,
-  }) : audius = audius ?? AudiusSource();
+    Mp3PartySource? mp3party,
+  })  : audius = audius ?? AudiusSource(),
+        mp3party = mp3party ?? Mp3PartySource();
 
   final LibraryStore store;
   final SettingsStore settings;
@@ -63,6 +66,7 @@ class TransferService extends ChangeNotifier {
   final SoundcloudSource soundcloud;
   final SpotifyService spotify;
   final AudiusSource audius;
+  final Mp3PartySource mp3party;
   final _http = http.Client();
 
   TransferStage stage = TransferStage.idle;
@@ -107,7 +111,8 @@ class TransferService extends ChangeNotifier {
   int _token = 0;
 
   /// Сначала искать на YouTube (иначе на SoundCloud).
-  /// Где искать в первую очередь: 'spotify', 'soundcloud' или 'youtube'.
+  /// Где искать в первую очередь: 'spotify', 'soundcloud',
+  /// 'youtube' или 'mp3party' (только в переносе, не при воспроизведении).
   /// Spotify даёт точные сведения и обложку, звук потом берётся с SC/YouTube.
   late String searchFirst = settings.hasSpotifyKeys ? 'spotify' : 'soundcloud';
 
@@ -522,6 +527,7 @@ class TransferService extends ChangeNotifier {
     }
     final order = switch (searchFirst) {
       'spotify' when !playable => [_matchSpotify, _matchSoundcloud, if (yt) _matchYoutube],
+      'mp3party' when !playable => [_matchMp3party, _matchSoundcloud, if (yt) _matchYoutube],
       'youtube' when !playable || yt => [_matchYoutube, _matchSoundcloud],
       _ => [_matchSoundcloud, if (yt) _matchYoutube],
     };
@@ -586,6 +592,42 @@ class TransferService extends ChangeNotifier {
 
   Future<Track?> _matchAudius(TransferItem item) =>
       audius.match(item.artist, item.title, durationMs: item.durationMs);
+
+  /// Трек с mp3party, у которого правда есть файл. Название, альбом
+  /// и обложку берём из каталога Spotify, если такой трек там есть.
+  Future<Track?> _matchMp3party(TransferItem item) async {
+    final want = Track(
+      id: '',
+      title: item.title,
+      artist: item.artist,
+      source: TrackSource.spotify,
+      uri: '',
+      durationMs: item.durationMs,
+      addedAt: DateTime.fromMillisecondsSinceEpoch(0),
+    );
+    final scored = <(Track, double)>[
+      for (final t in await mp3party.searchQueued('${item.artist} ${item.title}'.trim()))
+        if (Substitutes.score(want, t) case final double s) (t, s),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    if (scored.isEmpty) return null;
+    final found = scored.first.$1;
+    if (!await mp3party.checkFile(found)) return null;
+    try {
+      final info = await _matchSpotify(item).timeout(const Duration(seconds: 6));
+      if (info != null && Substitutes.score(want, info) != null) {
+        return found.copyWith(
+          title: info.title,
+          artist: info.artist,
+          album: info.album,
+          artworkUrl: info.artworkUrl,
+          durationMs: found.durationMs ?? info.durationMs,
+        );
+      }
+    } catch (e) {
+      debugPrint('[Перенос] сведения из Spotify: $e');
+    }
+    return found;
+  }
 
   Future<Track?> _matchYoutube(TransferItem item) async {
     final q = item.artist.isEmpty ? item.title : '${item.artist} - ${item.title}';
@@ -722,6 +764,7 @@ class TransferService extends ChangeNotifier {
       item.found = await switch (where) {
         'spotify' => _matchSpotify(item),
         'youtube' => _matchYoutube(item),
+        'mp3party' => _matchMp3party(item),
         _ => _matchSoundcloud(item),
       };
     } catch (_) {

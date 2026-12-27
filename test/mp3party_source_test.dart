@@ -22,6 +22,13 @@ void main() {
     expect(track.durationMs, 200000);
   });
 
+  test('текст ошибки вместо файла — не звук', () {
+    expect(Mp3PartySource.looksLikeAudio('failed to get file info: nil'.codeUnits), isFalse);
+    expect(Mp3PartySource.looksLikeAudio('<!DOCTYPE html><html>'.codeUnits), isFalse);
+    expect(Mp3PartySource.looksLikeAudio([0x49, 0x44, 0x33, 4, 0, 0, 0, 0]), isTrue);
+    expect(Mp3PartySource.looksLikeAudio([0xFF, 0xFB, 0x90, 0x64]), isTrue);
+  });
+
   test('код 451 — понятная ошибка', () async {
     final source = Mp3PartySource(client: MockClient((_) async => http.Response('', 451)));
     await expectLater(

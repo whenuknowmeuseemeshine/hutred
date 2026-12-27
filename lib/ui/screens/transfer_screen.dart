@@ -269,6 +269,7 @@ class _TransferScreenState extends State<TransferScreen> {
         if (hasSp) ('spotify', 'Spotify'),
         ('soundcloud', 'SoundCloud'),
         ('youtube', 'YouTube'),
+        ('mp3party', 'mp3party'),
       ];
       final firstVal = firstOpts.any((o) => o.$1 == t.searchFirst) ? t.searchFirst : 'soundcloud';
 
@@ -308,17 +309,14 @@ class _TransferScreenState extends State<TransferScreen> {
           child: card(Column(children: sourceRows), pad: EdgeInsets.zero),
         ),
         const SizedBox(height: 16),
-        Row(children: [
-          Text('Искать на', style: TextStyle(fontSize: 13, color: k.muted)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SkSeg<String>(
-              options: firstOpts,
-              value: firstVal,
-              onChanged: t.setSearchFirst,
-            ),
-          ),
-        ]),
+        // Подпись над выбором: четыре варианта в одну строку с ней не влезают.
+        Text('Искать сначала на', style: TextStyle(fontSize: 13, color: k.muted)),
+        const SizedBox(height: 8),
+        SkSeg<String>(
+          options: firstOpts,
+          value: firstVal,
+          onChanged: t.setSearchFirst,
+        ),
         if (t.localTracks.isNotEmpty) ...[
           const SizedBox(height: 16),
           card(Row(children: [
@@ -686,6 +684,7 @@ class _TransferScreenState extends State<TransferScreen> {
             if (context.watch<SettingsStore>().hasSpotifyKeys) ('spotify', 'Spotify'),
             ('soundcloud', 'SoundCloud'),
             ('youtube', 'YouTube'),
+            ('mp3party', 'mp3party'),
           ])
             StyleChip(
               label: label,
@@ -933,6 +932,7 @@ class _ItemTile extends StatelessWidget {
                   const PopupMenuItem(value: 'spotify', child: Text('Искать в Spotify')),
                 const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
                 const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
+                const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
               ],
             ),
           Checkbox(
@@ -1020,6 +1020,7 @@ class _PhoneItem extends StatelessWidget {
                 const PopupMenuItem(value: 'spotify', child: Text('Искать в Spotify')),
               const PopupMenuItem(value: 'soundcloud', child: Text('Искать на SoundCloud')),
               const PopupMenuItem(value: 'youtube', child: Text('Искать на YouTube')),
+              const PopupMenuItem(value: 'mp3party', child: Text('Искать на mp3party')),
             ],
             child: missing
                 ? IgnorePointer(child: SkButton('Найти', height: 30, onTap: () {}))

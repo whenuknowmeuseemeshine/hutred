@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
 import '../models/track.dart';
+import 'mp3party_source.dart';
 import 'playback_sources.dart';
 import 'relay.dart';
 import 'soundcloud_source.dart';
@@ -1198,6 +1199,19 @@ class PlayerService extends ChangeNotifier {
             ? 'файл не найден: ${t.uri}'
             : 'не удалось скачать файл из облака');
       case TrackSource.url:
+        // mp3party бывает вместо файла присылает текст ошибки — тогда играем
+        // такой же трек с SoundCloud/YouTube.
+        if (Mp3PartySource.isMp3Party(t) && !await Mp3PartySource.hasAudio(t.uri)) {
+          if (token != _loadToken) throw PlayerInterruptedException('Трек переключён');
+          final other = await findOnline?.call(t).catchError((_) => null);
+          if (token != _loadToken) throw PlayerInterruptedException('Трек переключён');
+          if (other != null &&
+              other.source != TrackSource.local &&
+              !Mp3PartySource.isMp3Party(other)) {
+            return follow(other);
+          }
+          throw Exception('mp3party не отдал файл, а в других местах трек не нашёлся');
+        }
         onOnline(t);
         return AudioSource.uri(Uri.parse(t.uri));
       case TrackSource.youtube:
