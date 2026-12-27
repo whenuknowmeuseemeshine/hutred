@@ -134,8 +134,51 @@ class PlayerService extends ChangeNotifier {
   /// Запомненная позиция (до нажатия «играть» после перезапуска).
   Duration? get resumePosition => _resumeAt;
 
+  /// В плеере ещё звук прошлого аккаунта: при «играть» грузим трек заново.
+  bool _stale = false;
+
+  /// Сменился аккаунт: останавливаем музыку, сохраняем его очередь и
+  /// «Недавно играли» и открываем свои у нового.
+  Future<void> switchState(File file) async {
+    if (_stateFile?.path == file.path) return;
+    if (_stateFile != null) {
+      await _saveState();
+      _stateTimer?.cancel();
+      _stateFile = null;
+      ++_loadToken;
+      ++_fadeToken;
+      _queue = [];
+      _unshuffled = [];
+      _index = -1;
+      _queueOwner = null;
+      onQueueLow = null;
+      _recommended.clear();
+      recent.clear();
+      _playingSource = null;
+      _playedFromFile = false;
+      _loading = false;
+      _pauseRequested = false;
+      _needsPlaybackRetry = false;
+      _error = null;
+      _intent = null;
+      _resumeAt = null;
+      _stale = true;
+      for (final p in [_a, _b]) {
+        await _silence(p).catchError((Object e) {
+          debugPrint('[Плеер] смена аккаунта: ${e.runtimeType}');
+        });
+      }
+      _publishPosition(Duration.zero);
+      notifyListeners();
+    }
+    await restoreState(file);
+    if (_stale && current != null) _resumeAt ??= Duration.zero;
+    notifyListeners();
+  }
+
   /// Восстанавливает очередь и место в треке с прошлого запуска (на паузе).
   Future<void> restoreState(File file) async {
+    _stateTimer?.cancel();
     _stateFile = file;
     try {
       if (await file.exists()) {
@@ -190,6 +233,7 @@ class PlayerService extends ChangeNotifier {
           'shuffle': _shuffle,
           'smart': _smart,
           'repeat': _repeat.index,
+          'recent': [for (final t in recent.take(30)) t.toJson()],
         }));
       } catch (_) {}
       return;
@@ -711,6 +755,7 @@ class PlayerService extends ChangeNotifier {
       _exactSourcePlayback = exactSource;
     }
     final token = ++_loadToken;
+    _stale = false;
     _loading = true;
     HutredRelay.maybeRecheck();
     _needsPlaybackRetry = false;
@@ -1244,7 +1289,7 @@ class PlayerService extends ChangeNotifier {
       await p.seek(Duration.zero);
     }
     if (token != _loadToken) return;
-    if (p.processingState == ProcessingState.idle) {
+    if (_stale || p.processingState == ProcessingState.idle) {
       await _loadCurrent(exactSource: _exactSourcePlayback);
     } else {
       await resume();
@@ -1285,6 +1330,10 @@ class PlayerService extends ChangeNotifier {
   /// Продолжить: звук плавно нарастает.
   Future<void> resume() async {
     if (canRetry) return retry();
+    if (_stale) {
+      if (current != null) await _loadCurrent(exactSource: _exactSourcePlayback);
+      return;
+    }
     final p = _player;
     final loadToken = _loadToken;
     final t = ++_fadeToken;

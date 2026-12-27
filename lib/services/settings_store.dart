@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'local_profile.dart';
+
 /// Готовый набор фоновых цветов.
 class BackgroundPreset {
   const BackgroundPreset(this.id, this.name, this.ink, this.surface, this.raised);
@@ -93,7 +95,11 @@ class SettingsStore extends ChangeNotifier {
   static bool get _phone => Platform.isAndroid || Platform.isIOS;
   static const _phoneHidden = {'search', 'friends', 'transfer', 'playlists'};
   String? _waveBackground;
-  final List<String> _searchHistory = [];
+  /// История поиска — у каждого аккаунта своя (см. LocalProfile).
+  final Map<String, List<String>> _histories = {};
+  String _historyOf = LocalProfile.tag(null);
+  List<String> _legacyHistory = [];
+  List<String> get _searchHistory => _histories.putIfAbsent(_historyOf, () => []);
   String _aiBaseUrl = 'https://api.groq.com/openai/v1';
   String _aiKey = '';
   String _aiModel = 'whisper-large-v3';
@@ -673,6 +679,24 @@ class SettingsStore extends ChangeNotifier {
     _volumeTimer = Timer(const Duration(milliseconds: 500), _save);
   }
 
+  /// Открыть историю поиска аккаунта.
+  Future<void> switchUser(String? userId) async {
+    final tag = LocalProfile.tag(userId);
+    if (_legacyHistory.isNotEmpty &&
+        (_histories[tag]?.isEmpty ?? true) &&
+        await LocalProfile.ownsLegacy(userId)) {
+      _histories[tag] = _legacyHistory;
+      _legacyHistory = [];
+      _historyOf = tag;
+      _save();
+      notifyListeners();
+      return;
+    }
+    if (_historyOf == tag) return;
+    _historyOf = tag;
+    notifyListeners();
+  }
+
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   void rememberQuery(String q) {
     q = q.trim();
@@ -804,9 +828,13 @@ class SettingsStore extends ChangeNotifier {
         }
         _navOrder = kept;
       }
-      _searchHistory
+      _histories
         ..clear()
-        ..addAll((j['searchHistory'] as List? ?? const []).map((e) => '$e'));
+        ..addAll({
+          for (final e in ((j['searchHistories'] as Map?) ?? const {}).entries)
+            '${e.key}': [for (final q in (e.value as List? ?? const [])) '$q'],
+        });
+      _legacyHistory = [for (final q in (j['searchHistory'] as List? ?? const [])) '$q'];
       _aiBaseUrl = j['aiBaseUrl'] as String? ?? _aiBaseUrl;
       _aiKey = j['aiKey'] as String? ?? '';
       _aiModel = j['aiModel'] as String? ?? _aiModel;
@@ -941,7 +969,8 @@ class SettingsStore extends ChangeNotifier {
         'headerBg': _headerBg,
         'navOrder': _navOrder,
         if (_hiddenTabs != null) 'hiddenTabs': _hiddenTabs!.toList(),
-        'searchHistory': _searchHistory,
+        'searchHistory': _legacyHistory,
+        'searchHistories': _histories,
         'aiBaseUrl': _aiBaseUrl,
         'aiKey': _aiKey,
         'aiModel': _aiModel,

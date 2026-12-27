@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/track.dart';
 import 'account_service.dart';
+import 'local_profile.dart';
 import 'player_service.dart';
 
 /// Учёт прослушиваний за год — основа для «Итогов года», как в Spotify.
@@ -51,13 +52,13 @@ class ListeningStats extends ChangeNotifier with WidgetsBindingObserver {
   /// Счёт этого устройства за текущий год.
   YearStats? get thisDevice => _mine;
 
-  Future<void> start() async {
+  Future<void> start({String? userId}) async {
     try {
       final base = await getApplicationSupportDirectory();
-      _dir = Directory('${base.path}${Platform.pathSeparator}stats');
-      await _dir!.create(recursive: true);
+      _root = Directory('${base.path}${Platform.pathSeparator}stats');
+      await _root!.create(recursive: true);
       _device = await _loadDeviceId(base);
-      _mine = await _loadYear(DateTime.now().year) ?? YearStats.empty(DateTime.now().year, _device);
+      await _open(userId);
     } catch (e) {
       debugPrint('[Итоги] $e');
       _mine = YearStats.empty(DateTime.now().year, _device);
@@ -67,6 +68,51 @@ class ListeningStats extends ChangeNotifier with WidgetsBindingObserver {
     _saveTimer = Timer.periodic(const Duration(seconds: 30), (_) => _save());
     // В облако — нечасто: счёт за год всё равно отправляется целиком.
     _pushTimer = Timer.periodic(const Duration(minutes: 5), (_) => unawaited(push()));
+  }
+
+  Directory? _root;
+  String? _tag;
+
+  /// Счёт у каждого аккаунта свой: папка stats/<id>.
+  Future<void> _open(String? userId) async {
+    final root = _root!;
+    final tag = LocalProfile.tag(userId);
+    if (tag == _tag) return;
+    _save();
+    _tag = tag;
+    _mine = null; // пока открываем, ничего не считаем
+    _sessionId = null;
+    _dirty = false;
+    _cloudDirty = false;
+    final sep = Platform.pathSeparator;
+    final dir = Directory('${root.path}$sep$tag');
+    final fresh = !await dir.exists();
+    await dir.create(recursive: true);
+    // Старый общий счёт — владельцу устройства, один раз.
+    final claimed = File('${root.path}${sep}claimed');
+    if (fresh && !await claimed.exists() && await LocalProfile.ownsLegacy(userId)) {
+      await for (final f in root.list()) {
+        if (f is! File || !f.path.endsWith('.json')) continue;
+        await f.copy('${dir.path}$sep${f.path.split(sep).last}');
+      }
+      await claimed.writeAsString(tag);
+    }
+    if (tag != _tag) return;
+    _dir = dir;
+    final year = DateTime.now().year;
+    final mine = await _loadYear(year);
+    if (tag == _tag) _mine = mine ?? YearStats.empty(year, _device);
+  }
+
+  Future<void> switchUser(String? userId) async {
+    if (_root == null) return;
+    try {
+      await _open(userId);
+    } catch (e) {
+      debugPrint('[Итоги] $e');
+      _mine ??= YearStats.empty(DateTime.now().year, _device);
+    }
+    notifyListeners();
   }
 
   @override
@@ -202,6 +248,8 @@ class ListeningStats extends ChangeNotifier with WidgetsBindingObserver {
     final r = _mine;
     final uid = account.user?.id;
     if (!_cloudDirty || r == null || uid == null || !_online || _device.isEmpty) return;
+    // Открыт счёт другого аккаунта (идёт смена) — чужое не отправляем.
+    if (_tag != LocalProfile.tag(uid)) return;
     _cloudDirty = false;
     try {
       await Supabase.instance.client.from(_table).upsert({

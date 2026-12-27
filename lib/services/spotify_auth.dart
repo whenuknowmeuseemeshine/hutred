@@ -6,8 +6,9 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'local_profile.dart';
 
 /// «Войти через Spotify» — чтобы читать свои плейлисты целиком.
 ///
@@ -46,10 +47,24 @@ class SpotifyAuth extends ChangeNotifier {
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
   static String get redirectUri => _desktop ? desktopRedirect : mobileRedirect;
 
-  Future<File> _file() async =>
-      File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}spotify_auth.json');
+  String? _userId;
 
-  Future<void> load() async {
+  /// Вход в Spotify — свой у каждого аккаунта Hutred на этом устройстве.
+  Future<File> _file() => LocalProfile.file('spotify_auth', _userId);
+
+  Future<void> switchUser(String? userId) async {
+    if (userId == _userId) return;
+    _userId = userId;
+    await load();
+  }
+
+  Future<void> load({String? userId}) async {
+    if (userId != null) _userId = userId;
+    _access = null;
+    _refresh = null;
+    _name = null;
+    _clientId = null;
+    notifyListeners();
     try {
       final f = await _file();
       if (!await f.exists()) return;

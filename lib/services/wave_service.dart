@@ -4,10 +4,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../models/track.dart';
 import 'library_store.dart';
+import 'local_profile.dart';
 import 'player_service.dart';
 import 'meta_clean.dart';
 import 'soundcloud_source.dart';
@@ -222,12 +222,46 @@ class WaveService extends ChangeNotifier {
 
   bool isWaveTrack(Track? t) => _live && t != null && _suggested.contains(_key(t));
 
-  Future<void> load() async {
+  bool _loaded = false;
+  String? _userId;
+
+  /// Открывает волну аккаунта (null — без входа). Вкус, скрытые треки,
+  /// подписки и любимые исполнители у каждого свои.
+  Future<void> load({String? userId}) async {
+    if (_loaded && userId == _userId) return;
+    _loaded = true;
+    _userId = userId;
+    // Пока читаем чужой файл не трогаем: сохранять некуда.
+    _file = null;
+    stop();
+    _skippedArtists.clear();
+    _skippedTracks.clear();
+    _disliked.clear();
+    _dislikedInfo.clear();
+    _dislikedArtists.clear();
+    _syncStamps.clear();
+    _blocked.clear();
+    _blockedNames.clear();
+    _suggested.clear();
+    _favArtists.clear();
+    _follows.clear();
+    _recentArtists.clear();
+    _recentRecs.clear();
+    _origin.clear();
+    _owned = null;
+    _familiar = null;
+    _error = null;
+    final file = await LocalProfile.file('wave', userId);
+    if (userId != _userId) return;
+    await _read(file);
+    _file = file;
+    notifyListeners();
+  }
+
+  Future<void> _read(File file) async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      _file = File('${dir.path}${Platform.pathSeparator}wave.json');
-      if (!await _file!.exists()) return;
-      final j = jsonDecode(await _file!.readAsString()) as Map<String, dynamic>;
+      if (!await file.exists()) return;
+      final j = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       _disliked.addAll(List<String>.from(j['disliked'] as List? ?? const []));
       (j['dislikedInfo'] as Map? ?? const {}).forEach((k, v) {
         if (v is Map) {
@@ -486,8 +520,10 @@ class WaveService extends ChangeNotifier {
     _loading = true;
     _error = null;
     notifyListeners();
+    final who = _userId;
     try {
       final batch = await _nextBatch();
+      if (who != _userId) return; // сменился аккаунт
       if (batch.isEmpty && first == null) {
         throw Exception('Не получилось подобрать треки. Проверь интернет и попробуй ещё раз');
       }
@@ -670,6 +706,7 @@ class WaveService extends ChangeNotifier {
       throw Exception(
           'Добавь в медиатеку несколько треков и добавь их в любимые — волна подстроится под них');
     }
+    final who = _userId;
     final unfamiliar = forWave && _unfamiliar;
     final candidates = <Track>[];
     // Сколько разных опор «посоветовали» трек: чем больше, тем он ближе к вкусу.
@@ -695,6 +732,8 @@ class WaveService extends ChangeNotifier {
         debugPrint('Волна: ${seed.title}: $e');
       }
     }
+
+    if (who != _userId) return const [];
 
     final familiar = _familiarArtists();
     final isFam = {for (final t in candidates) _key(t): _isFamiliar(t, familiar)};
@@ -837,8 +876,10 @@ class WaveService extends ChangeNotifier {
     _loading = true;
     _error = null;
     notifyListeners();
+    final who = _userId;
     try {
       final batch = await _nextBatch();
+      if (who != _userId) return; // сменился аккаунт
       if (batch.isEmpty) {
         throw Exception('Не получилось подобрать треки. Проверь интернет и попробуй ещё раз');
       }
@@ -877,8 +918,10 @@ class WaveService extends ChangeNotifier {
     // Волна дозаправляется, только пока играет она сама.
     if (_refilling) return;
     _refilling = true;
+    final who = _userId;
     try {
       final batch = await _nextBatch();
+      if (who != _userId) return; // сменился аккаунт
       // Джем по треку понемногу «плывёт»: сыгранные треки тоже становятся опорой.
       final c = _custom;
       if (c != null && c.length < 40) {

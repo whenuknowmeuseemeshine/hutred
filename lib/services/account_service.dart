@@ -115,9 +115,9 @@ class AccountService extends ChangeNotifier {
     _authSub = _db.auth.onAuthStateChange.listen((s) async {
       if (s.event == AuthChangeEvent.passwordRecovery) _recovery();
       final uid = s.session?.user.id;
-      if (uid != store.userId) {
-        await store.load(userId: uid);
-      }
+      await _switchTo(uid, signedOut: s.event == AuthChangeEvent.signedOut);
+      // Пока открывали, аккаунт уже сменился — дальше разберётся его событие.
+      if (user?.id != uid) return;
       if (uid == null) {
         _username = null;
         _avatarUrl = null;
@@ -148,6 +148,53 @@ class AccountService extends ChangeNotifier {
       unawaited(refreshProfile());
     }
     if (!signedIn) _scheduleRecover();
+  }
+
+  // ---------- Смена аккаунта на устройстве ----------
+
+  /// Аккаунт сменился: открыть его личные данные (волна, очередь, поиск…).
+  Future<void> Function(String? userId)? onUserChanged;
+  Future<void> _switching = Future.value();
+  bool _switchBusy = false;
+
+  /// По очереди: выход и вход подряд не должны перемешать данные.
+  Future<void> _switchTo(String? uid, {bool signedOut = false}) =>
+      _switching = _switching.then((_) async {
+        // Обмен с облаком останавливаем, только если аккаунт правда другой.
+        _switchBusy = uid != store.userId;
+        try {
+          if (uid != store.userId) {
+            await store.load(userId: uid);
+            _waveDirty = true;
+          }
+          final who = uid ?? (signedOut ? null : await _savedUserId());
+          await onUserChanged?.call(who);
+        } catch (e) {
+          debugPrint('[Аккаунт] смена: $e');
+        } finally {
+          _switchBusy = false;
+        }
+      });
+
+  /// Чьи личные данные открыть при запуске: без интернета сессия ещё не
+  /// восстановлена, но аккаунт уже известен.
+  Future<String?> localUserId() async => user?.id ?? (_ready ? await _savedUserId() : null);
+
+  Future<String?> _savedUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = prefs
+          .getKeys()
+          .where((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))
+          .firstOrNull;
+      final json = key == null ? null : prefs.getString(key);
+      if (json == null || json.isEmpty) return null;
+      final j = jsonDecode(json);
+      final u = j is Map ? j['user'] : null;
+      return u is Map ? u['id'] as String? : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   // ---------- Сессия после запуска без интернета ----------
@@ -732,6 +779,13 @@ class AccountService extends ChangeNotifier {
   Future<void> syncNow() async {
     final uid = user?.id;
     if (uid == null || _syncing) return;
+    // Личные данные ещё открываются — иначе чужая волна уйдёт в этот аккаунт.
+    if (_switchBusy || store.userId != uid) return;
+    // Сменили аккаунт посреди обмена: дальше нельзя, данные уже другого.
+    void same() {
+      if (_switchBusy || user?.id != uid || store.userId != uid) throw const _UserSwitched();
+    }
+
     _syncing = true;
     _syncError = null;
     notifyListeners();
@@ -745,6 +799,7 @@ class AccountService extends ChangeNotifier {
         query = query.gt('updated_at', state.pulled!.toIso8601String());
       }
       final rows = await query.order('updated_at').limit(5000);
+      same();
       var pulled = state.pulled;
       final remote = <SyncRecord>[];
       for (final r in rows) {
@@ -772,6 +827,7 @@ class AccountService extends ChangeNotifier {
             .eq('user_id', uid)
             .eq('item_id', _waveItem)
             .maybeSingle();
+        same();
         if (w != null && w['data'] is Map) {
           await _wave!.mergeRemote(Map<String, dynamic>.from(w['data'] as Map));
         }
@@ -780,6 +836,7 @@ class AccountService extends ChangeNotifier {
       // 2. Отправляем свои изменения.
       final local = store.changesSince(state.pushed);
       for (var i = 0; i < local.length; i += 200) {
+        same();
         final chunk = local.sublist(i, i + 200 > local.length ? local.length : i + 200);
         await _db.from('library_items').upsert([
           for (final r in chunk)
@@ -793,6 +850,7 @@ class AccountService extends ChangeNotifier {
             }
         ]);
       }
+      same();
       final pushedWave = _wave != null && (_waveDirty || state.pushed == null);
       if (_wave != null && (_waveDirty || state.pushed == null)) {
         _waveDirty = false;
@@ -809,12 +867,19 @@ class AccountService extends ChangeNotifier {
       // Другие мои устройства сразу заберут изменения, не дожидаясь таймера.
       if (local.isNotEmpty || pushedWave) onPushed?.call();
       _lastSync = DateTime.now();
+    } on _UserSwitched {
+      debugPrint('[Облако] аккаунт сменился — обмен остановлен');
     } catch (e) {
       _syncError = 'Не удалось синхронизировать: ${_short(e)}';
       debugPrint('[Облако] $e');
     } finally {
       _syncing = false;
       notifyListeners();
+    }
+    // Пока шёл обмен, вошли в другой аккаунт — обмениваемся за него.
+    if (user != null && user!.id != uid) {
+      unawaited(_switching.then((_) => syncNow()));
+      return;
     }
     unawaited(uploadLocalFiles());
   }
@@ -1035,4 +1100,8 @@ class AccountService extends ChangeNotifier {
     store.removeListener(_onLocalChange);
     super.dispose();
   }
+}
+
+class _UserSwitched implements Exception {
+  const _UserSwitched();
 }

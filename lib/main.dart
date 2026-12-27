@@ -30,6 +30,7 @@ import 'services/genius_service.dart';
 import 'services/duration_probe.dart';
 import 'services/library_store.dart';
 import 'services/listening_stats.dart';
+import 'services/local_profile.dart';
 import 'services/media_session.dart';
 import 'services/offline_service.dart';
 import 'services/lyrics_service.dart';
@@ -162,8 +163,10 @@ Future<void> main(List<String> args) async {
   // Трек в шторке Android и в «Исполняется» на iPhone.
   await MediaSession.init(player);
   // Последний трек и место в нём — с прошлого запуска (на паузе).
-  unawaited(getApplicationSupportDirectory().then((d) => player
-      .restoreState(File('${d.path}${Platform.pathSeparator}player_state.json'))));
+  // Личные данные — того, кто вошёл: у каждого аккаунта на устройстве свои.
+  final localUser = await account.localUserId();
+  await settings.switchUser(localUser);
+  unawaited(LocalProfile.file('player_state', localUser).then(player.restoreState));
 
   final covers = CoverService(
     genius: genius,
@@ -176,7 +179,7 @@ Future<void> main(List<String> args) async {
   );
 
   final wave = WaveService(store: store, player: player, soundcloud: soundcloud);
-  await wave.load();
+  await wave.load(userId: localUser);
   // Скрытые треки и чёрный список — через облако на все устройства.
   account.wave = wave;
   // Ссылка «сбросить пароль» из письма — сразу просим новый пароль.
@@ -263,7 +266,7 @@ Future<void> main(List<String> args) async {
   player.isDuplicate = wave.isOwnedLike;
   // «Войти через Spotify» — свои плейлисты читаются целиком.
   final spotifyAuth = SpotifyAuth();
-  await spotifyAuth.load();
+  await spotifyAuth.load(userId: localUser);
   final transfer = TransferService(
     store: store,
     settings: settings,
@@ -354,7 +357,21 @@ Future<void> main(List<String> args) async {
   final devices = DeviceSync(account: account, player: player);
   // Учёт прослушиваний для «Итогов года».
   final stats = ListeningStats(player: player, account: account);
-  await stats.start();
+  await stats.start(userId: localUser);
+  // Вошли в другой аккаунт — волна, очередь, «Недавно играли», история поиска,
+  // итоги и вход в Spotify открываются его, а не прошлого пользователя.
+  Future<void> openUser(String? uid) async {
+    await player.switchState(await LocalProfile.file('player_state', uid));
+    await wave.load(userId: uid);
+    await settings.switchUser(uid);
+    await stats.switchUser(uid);
+    await spotifyAuth.switchUser(uid);
+  }
+
+  account.onUserChanged = openUser;
+  // Пока приложение запускалось, аккаунт мог смениться.
+  final userNow = await account.localUserId();
+  if (userNow != localUser) await openUser(userNow);
   // «Что нового»: релизы исполнителей, на которых подписан.
   final releases = ReleasesService(wave: wave);
   player.youtubeAllowed = () => settings.youtubeAuto;
