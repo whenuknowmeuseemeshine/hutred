@@ -7,6 +7,7 @@ import '../../models/playlist.dart';
 import '../../models/remote.dart';
 import '../../models/track.dart';
 import '../../services/library_store.dart';
+import '../../services/mp3party_source.dart';
 import '../../services/player_service.dart';
 import '../../services/settings_store.dart';
 import '../../services/soundcloud_source.dart';
@@ -46,6 +47,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _ctrl = TextEditingController();
   final _focus = FocusNode();
+  final _mp3party = Mp3PartySource();
   Timer? _debounce;
   String _query = '';
   _Mode _mode = _Mode.tracks;
@@ -57,18 +59,20 @@ class _SearchScreenState extends State<SearchScreen> {
   List<String> get _onlineKeys => _libraryOnly
       ? const []
       : _mode == _Mode.tracks
-          ? const ['soundcloud', 'audius']
+          ? const ['soundcloud', 'audius', 'mp3party']
           : const ['soundcloud'];
 
   static const _labels = {
     'library': 'Медиатека',
     'soundcloud': 'SoundCloud',
     'audius': 'Audius',
+    'mp3party': 'mp3party',
   };
   static final _icons = {
     'library': Ic.library_music_outlined,
     'soundcloud': Ic.cloud_outlined,
     'audius': Ic.graphic_eq,
+    'mp3party': Ic.link,
   };
 
   @override
@@ -76,6 +80,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce?.cancel();
     _ctrl.dispose();
     _focus.dispose();
+    _mp3party.dispose();
     super.dispose();
   }
 
@@ -137,9 +142,11 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       try {
         if (mode == _Mode.tracks) {
-          final page = key == 'soundcloud'
-              ? await sc.searchPaged(q)
-              : await au.searchPaged(q);
+          final page = switch (key) {
+            'soundcloud' => await sc.searchPaged(q),
+            'mp3party' => Paged(await _mp3party.search(q)),
+            _ => await au.searchPaged(q),
+          };
           if (!mounted || token != _token) return;
           setState(() {
             r.tracks = page.items;
@@ -157,7 +164,9 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       } catch (e) {
         if (!mounted || token != _token) return;
-        setState(() => r.error = 'Поиск не удался. Проверь подключение.');
+        setState(() => r.error = e is SourceException
+            ? e.message
+            : 'Поиск не удался. Проверь подключение.');
       } finally {
         if (mounted && token == _token) setState(() => r.loading = false);
       }
